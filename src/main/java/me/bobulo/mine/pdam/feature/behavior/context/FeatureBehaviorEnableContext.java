@@ -4,7 +4,7 @@ import me.bobulo.mine.pdam.scope.Scope;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Enables a behavior using the current feature activation scope, or the directly activated owner.
+ * Enables a behavior using its own scope for this activation.
  */
 public final class FeatureBehaviorEnableContext extends FeatureBehaviorContext {
 

@@ -27,8 +27,17 @@ public abstract class FeatureLifecycleContext {
     /**
      * Returns this phase's scope, e.g. {@code context.getScope().registerBinding(binding)}.
      * Resources remain owned by the scope and follow its existing cleanup lifecycle.
+     * Bindings registered by a hook start after it returns and its parent is prepared.
+     * Queries expose only initialized bindings; callbacks do not complete the scope themselves.
      */
     public final @NotNull Scope getScope() {
         return scope;
+    }
+
+    /**
+     * Registers state cleanup after this phase's resources, e.g. context.onCleanup(history::clear).
+     */
+    public final void onCleanup(@NotNull Runnable action) {
+        scope.onCleanup(action);
     }
 }

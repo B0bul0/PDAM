@@ -9,6 +9,7 @@ import me.bobulo.mine.pdam.feature.module.context.FeatureModuleDetachContext;
 import me.bobulo.mine.pdam.feature.module.context.FeatureModuleDisableContext;
 import me.bobulo.mine.pdam.feature.module.context.FeatureModuleEnableContext;
 import me.bobulo.mine.pdam.scope.LifecycleCleanup;
+import me.bobulo.mine.pdam.scope.ComponentScopes;
 import me.bobulo.mine.pdam.scope.Scope;
 import me.bobulo.mine.pdam.util.EventUtils;
 
@@ -21,7 +22,7 @@ public final class ModuleRegistry {
 
     private final Scope scope;
     private final List<FeatureModule> modules = new ArrayList<>();
-    private final Set<FeatureModule> enabled = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<FeatureModule, ComponentScopes> resources = new IdentityHashMap<>();
     private final Map<Class<? extends FeatureModule>, FeatureModule> byType = new HashMap<>();
 
     /**
@@ -35,36 +36,43 @@ public final class ModuleRegistry {
      * Attaches and, when active, enables an instance, e.g. registerModule(module).
      */
     public void registerModule(FeatureModule module) {
+        scope.requireRegistration();
         Feature feature = scope.requireFeature();
         Objects.requireNonNull(module, "Module");
         if (byType.containsKey(module.getClass()) || feature.getModule(module.getClass()) != null) {
             throw new IllegalArgumentException("Module already registered: " + module);
         }
+        scope.indexModule(module);
         byType.put(module.getClass(), module);
+        ComponentScopes owned = new ComponentScopes(scope);
+        resources.put(module, owned);
         boolean initialized = false;
         try {
-            module.onAttach(new FeatureModuleAttachContext(scope));
+            module.onAttach(new FeatureModuleAttachContext(owned.getAttachment()));
             initialized = true;
             modules.add(module);
+            owned.getAttachment().completeInitialization();
             if (scope.isActive()) {
                 enable(module);
             }
         } catch (RuntimeException failure) {
-            if (initialized && byType.get(module.getClass()) == module) {
-                try {
+            try {
+                if (initialized && byType.get(module.getClass()) == module) {
                     LifecycleCleanup.run(() -> disable(module),
-                      () -> module.onDetach(new FeatureModuleDetachContext(scope)));
-                } catch (RuntimeException cleanupFailure) {
-                    if (failure != cleanupFailure) {
-                        failure.addSuppressed(cleanupFailure);
-                    }
+                      () -> module.onDetach(new FeatureModuleDetachContext(owned.getAttachment())),
+                      owned.getAttachment()::cleanup);
+                } else {
+                    owned.getAttachment().cleanup();
                 }
+            } catch (RuntimeException cleanupFailure) {
+                LifecycleCleanup.aggregate(failure, cleanupFailure);
             }
             removeIdentity(module);
-            enabled.remove(module);
+            resources.remove(module);
             if (byType.get(module.getClass()) == module) {
                 byType.remove(module.getClass());
             }
+            scope.unindexModule(module);
             throw failure;
         }
     }
@@ -78,8 +86,18 @@ public final class ModuleRegistry {
             throw new IllegalArgumentException("Module not registered: " + module);
         }
         byType.remove(module.getClass());
-        LifecycleCleanup.run(() -> disable(module),
-          () -> module.onDetach(new FeatureModuleDetachContext(scope)));
+        scope.unindexModule(module);
+        ComponentScopes owned = resources.remove(module);
+        LifecycleCleanup.run(() -> disable(module, owned),
+          () -> module.onDetach(new FeatureModuleDetachContext(owned.getAttachment())),
+          owned.getAttachment()::cleanup);
+    }
+
+    /**
+     * Tests ownership by exact instance, e.g. before routing an individual removal.
+     */
+    public boolean owns(FeatureModule module) {
+        return module != null && byType.get(module.getClass()) == module;
     }
 
     private boolean removeIdentity(FeatureModule module) {
@@ -96,7 +114,7 @@ public final class ModuleRegistry {
      * Looks up an exact registered type in constant time, e.g. getModule(MyModule.class).
      */
     public <T extends FeatureModule> T getModule(Class<T> type) {
-        return type.cast(byType.get(Objects.requireNonNull(type, "Module type")));
+        return scope.getModule(type);
     }
 
     /**
@@ -124,19 +142,27 @@ public final class ModuleRegistry {
     }
 
     private void enable(FeatureModule module) {
-        if (enabled.add(module)) {
-            module.enable(new FeatureModuleEnableContext(getActivationScope()));
-            if (enabled.contains(module)) {
+        ComponentScopes owned = resources.get(module);
+        if (owned != null && !owned.isActive()) {
+            owned.enable(getActivationScope(), activation -> module.enable(new FeatureModuleEnableContext(activation)));
+            if (resources.get(module) == owned && owned.isActive()) {
                 EventUtils.callEvent(new FeatureModuleEnabledEvent(scope.requireFeature(), module));
             }
         }
     }
 
     private void disable(FeatureModule module) {
-        if (enabled.remove(module)) {
-            module.disable(new FeatureModuleDisableContext(getActivationScope()));
-            EventUtils.callEvent(new FeatureModuleDisabledEvent(scope.requireFeature(), module));
+        ComponentScopes owned = resources.get(module);
+        if (owned != null) {
+            disable(module, owned);
         }
+    }
+
+    private void disable(FeatureModule module, ComponentScopes owned) {
+        owned.disable(activation -> {
+            module.disable(new FeatureModuleDisableContext(activation));
+            EventUtils.callEvent(new FeatureModuleDisabledEvent(scope.requireFeature(), module));
+        });
     }
 
     private Scope getActivationScope() {

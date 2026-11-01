@@ -82,6 +82,7 @@ public abstract class AbstractFeature implements Feature {
 
     /**
      * Registers persistent resources, e.g. {@code context.getScope().registerBehavior(menu)}.
+     * The framework initializes collected bindings after this hook returns successfully.
      */
     protected void onInitialize(@NotNull FeatureInitializeContext context) {
     }
@@ -94,6 +95,7 @@ public abstract class AbstractFeature implements Feature {
 
     /**
      * Registers activation resources, e.g. {@code context.getScope().registerBinding(listener)}.
+     * Bindings start after this hook, before dependent modules and behaviors are enabled.
      */
     protected void onEnable(@NotNull FeatureEnableContext context) {
     }

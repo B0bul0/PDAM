@@ -118,6 +118,7 @@ public interface Feature extends Attributable {
 
     /**
      * Adds a lifetime module, e.g. feature.addModule(module). Its concrete type must be unique.
+     * Lifecycle hooks should register through their context scope to use that phase's lifetime.
      */
     default void addModule(@NotNull FeatureModule module) {
         getLoadScope().registerModule(module);
@@ -147,15 +148,16 @@ public interface Feature extends Attributable {
      */
     default Collection<FeatureModule> getModules() {
         List<FeatureModule> result = new ArrayList<>();
-        result.addAll(getLoadScope().getModuleRegistry().getModules());
+        getLoadScope().collectModules(result);
         if (getEnableScope() != null) {
-            result.addAll(getEnableScope().getModuleRegistry().getModules());
+            getEnableScope().collectModules(result);
         }
         return result;
     }
 
     /**
      * Adds a repeatable lifetime behavior, e.g. feature.addBehavior(behavior).
+     * This always uses load; context.getScope().registerBehavior follows the callback's phase.
      */
     default void addBehavior(@NotNull FeatureBehavior behavior) {
         getLoadScope().registerBehavior(behavior);
@@ -165,7 +167,7 @@ public interface Feature extends Attributable {
      * Removes an exact behavior instance from its owning scope.
      */
     default void removeBehavior(@NotNull FeatureBehavior behavior) {
-        if (getLoadScope().getBehaviorRegistry().contains(behavior)) {
+        if (getLoadScope().containsBehavior(behavior)) {
             getLoadScope().unregisterBehavior(behavior);
         } else if (getEnableScope() != null) {
             getEnableScope().unregisterBehavior(behavior);
@@ -179,9 +181,9 @@ public interface Feature extends Attributable {
      */
     default <T extends FeatureBehavior> List<T> getBehaviors(@NotNull Class<T> type) {
         List<T> result = new ArrayList<>();
-        getLoadScope().getBehaviorRegistry().collectBehaviors(type, result);
+        getLoadScope().collectBehaviors(type, result);
         if (getEnableScope() != null) {
-            getEnableScope().getBehaviorRegistry().collectBehaviors(type, result);
+            getEnableScope().collectBehaviors(type, result);
         }
         return result;
     }
@@ -190,18 +192,7 @@ public interface Feature extends Attributable {
      * Whether either scope contains a behavior assignable to this type.
      */
     default boolean hasBehavior(@NotNull Class<? extends FeatureBehavior> type) {
-        for (FeatureBehavior behavior : getLoadScope().getBehaviorRegistry().getBehaviors()) {
-            if (type.isInstance(behavior)) {
-                return true;
-            }
-        }
-        if (getEnableScope() != null) {
-            for (FeatureBehavior behavior : getEnableScope().getBehaviorRegistry().getBehaviors()) {
-                if (type.isInstance(behavior)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return getLoadScope().hasBehavior(type)
+                || (getEnableScope() != null && getEnableScope().hasBehavior(type));
     }
 }

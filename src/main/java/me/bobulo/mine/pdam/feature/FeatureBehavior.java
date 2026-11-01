@@ -13,9 +13,9 @@ public interface FeatureBehavior {
 
     /**
      * Called when the behavior is attached to a feature.
-     * The context exposes the scope that owns this registration.
+     * The context exposes this behavior's own initialization scope.
      *
-     * @param context The owning feature and scope for attachment resources.
+     * @param context The owning feature and this behavior's initialization resources.
      */
     default void onAttach(@NotNull FeatureBehaviorAttachContext context) {
     }
@@ -24,7 +24,7 @@ public interface FeatureBehavior {
      * Called when the behavior is detached from a feature.
      * This runs after disable and before the owning scope is cleaned up.
      *
-     * @param context The owning feature and scope for attachment resources.
+     * @param context The owning feature and this behavior's initialization resources.
      */
     default void onDetach(@NotNull FeatureBehaviorDetachContext context) {
     }

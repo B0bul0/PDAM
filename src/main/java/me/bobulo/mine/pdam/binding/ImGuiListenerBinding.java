@@ -46,8 +46,8 @@ public final class ImGuiListenerBinding implements Binding<Object> {
         if (registered) {
             throw new IllegalStateException("Listener already registered: " + listener);
         }
-        renderer.registerWindow(listener);
         registered = true;
+        renderer.registerWindow(listener);
     }
 
     @Override

@@ -54,10 +54,10 @@ class BehaviorLifecycleContextTest {
         assertSame(feature, behavior.enable.getFeature());
         assertSame(feature, behavior.disable.getFeature());
         assertSame(feature, behavior.detach.getFeature());
-        assertSame(feature.getLoadScope(), behavior.attach.getScope());
-        assertSame(feature.getLoadScope(), behavior.detach.getScope());
-        assertSame(activation, behavior.enable.getScope());
-        assertSame(activation, behavior.disable.getScope());
+        assertSame(feature.getLoadScope(), behavior.attach.getScope().getParent());
+        assertSame(behavior.attach.getScope(), behavior.detach.getScope());
+        assertSame(activation, behavior.enable.getScope().getParent());
+        assertSame(behavior.enable.getScope(), behavior.disable.getScope());
         assertEquals(Arrays.asList("attach", "enable", "disable", "detach"), calls);
     }
 
@@ -70,10 +70,10 @@ class BehaviorLifecycleContextTest {
 
         feature.disable();
 
-        assertSame(activation, behavior.attach.getScope());
-        assertSame(activation, behavior.enable.getScope());
-        assertSame(activation, behavior.disable.getScope());
-        assertSame(activation, behavior.detach.getScope());
+        assertSame(activation, behavior.attach.getScope().getParent());
+        assertSame(activation, behavior.enable.getScope().getParent());
+        assertSame(behavior.enable.getScope(), behavior.disable.getScope());
+        assertSame(behavior.attach.getScope(), behavior.detach.getScope());
         assertNull(feature.getEnableScope());
         assertFalse(feature.hasBehavior(ContextBehavior.class));
         assertEquals(Arrays.asList("attach", "enable", "disable", "detach"), calls);
@@ -88,10 +88,10 @@ class BehaviorLifecycleContextTest {
         owner.activate();
         owner.cleanup();
 
-        assertSame(owner, behavior.attach.getScope());
-        assertSame(owner, behavior.enable.getScope());
-        assertSame(owner, behavior.disable.getScope());
-        assertSame(owner, behavior.detach.getScope());
+        assertSame(owner, behavior.attach.getScope().getParent());
+        assertSame(owner, behavior.enable.getScope().getParent());
+        assertSame(behavior.enable.getScope(), behavior.disable.getScope());
+        assertSame(behavior.attach.getScope(), behavior.detach.getScope());
         assertNull(feature.getEnableScope());
         assertEquals(Arrays.asList("attach", "enable", "disable", "detach"), calls);
     }
@@ -108,8 +108,8 @@ class BehaviorLifecycleContextTest {
         feature.enable();
 
         assertSame(attachment, behavior.attach);
-        assertSame(feature.getLoadScope(), attachment.getScope());
-        assertSame(feature.getEnableScope(), behavior.enable.getScope());
+        assertSame(feature.getLoadScope(), attachment.getScope().getParent());
+        assertSame(feature.getEnableScope(), behavior.enable.getScope().getParent());
         assertNotSame(first.getScope(), behavior.enable.getScope());
         assertSame(first.getScope(), behavior.disable.getScope());
         assertEquals(Arrays.asList("attach", "enable", "disable", "enable"), calls);
@@ -124,13 +124,13 @@ class BehaviorLifecycleContextTest {
 
         feature.disable();
 
-        assertSame(feature.getLoadScope(), behavior.loadBinding.getContext().getScope());
-        assertSame(activation, behavior.enableBinding.getContext().getScope());
-        assertSame(activation, behavior.disable.getScope());
+        assertSame(feature.getLoadScope(), behavior.loadBinding.getContext().getScope().getParent());
+        assertSame(activation, behavior.enableBinding.getContext().getScope().getParent());
+        assertSame(behavior.enableBinding.getContext().getScope(), behavior.disable.getScope());
         assertEquals(0, behavior.loadBinding.getClosures());
         assertEquals(1, behavior.enableBinding.getClosures());
         feature.getLoadScope().cleanup();
-        assertSame(feature.getLoadScope(), behavior.detach.getScope());
+        assertSame(feature.getLoadScope(), behavior.detach.getScope().getParent());
         assertSame(feature, behavior.detach.getFeature());
         assertEquals(1, behavior.loadBinding.getClosures());
         assertNull(behavior.getFeature());
@@ -145,8 +145,9 @@ class BehaviorLifecycleContextTest {
 
         assertSame(failure, assertThrows(IllegalStateException.class, feature::enable));
 
-        assertSame(behavior.enableBinding.getContext().getScope(), behavior.disable.getScope());
-        assertEquals(1, behavior.enableBinding.getClosures());
+        assertSame(behavior.activationScope, behavior.disable.getScope());
+        assertEquals(0, behavior.enableBinding.getInitializations());
+        assertEquals(0, behavior.enableBinding.getClosures());
         assertEquals(0, behavior.loadBinding.getClosures());
         assertFalse(behavior.isEnabled());
         assertNull(feature.getEnableScope());
@@ -164,8 +165,8 @@ class BehaviorLifecycleContextTest {
 
         assertSame(feature, callbacks.enable.getFeature());
         assertSame(feature, callbacks.disable.getFeature());
-        assertSame(activation, callbacks.enable.getScope());
-        assertSame(activation, callbacks.disable.getScope());
+        assertSame(activation, callbacks.enable.getScope().getParent());
+        assertSame(callbacks.enable.getScope(), callbacks.disable.getScope());
     }
 
     @Test
@@ -178,8 +179,8 @@ class BehaviorLifecycleContextTest {
 
         feature.disable();
 
-        assertSame(activation, callbacks.enable.getScope());
-        assertSame(activation, callbacks.disable.getScope());
+        assertSame(activation, callbacks.enable.getScope().getParent());
+        assertSame(activation, callbacks.disable.getScope().getParent());
         assertSame(feature, callbacks.enable.getFeature());
         assertSame(feature, callbacks.disable.getFeature());
     }
@@ -224,6 +225,7 @@ class BehaviorLifecycleContextTest {
         private final List<String> calls;
         private RecordingBinding loadBinding;
         private RecordingBinding enableBinding;
+        private Scope activationScope;
         private FeatureBehaviorDisableContext disable;
         private FeatureBehaviorDetachContext detach;
         private RuntimeException enableFailure;
@@ -242,6 +244,7 @@ class BehaviorLifecycleContextTest {
         @Override
         protected void onEnable(FeatureBehaviorEnableContext context) {
             assertSame(getFeature(), context.getFeature());
+            activationScope = context.getScope();
             enableBinding = new RecordingBinding("enable", calls);
             context.getScope().registerBinding(enableBinding);
             if (enableFailure != null) {

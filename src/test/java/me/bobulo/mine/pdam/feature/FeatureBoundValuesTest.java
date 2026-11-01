@@ -39,6 +39,7 @@ class FeatureBoundValuesTest {
 
     @Test
     void returnsAssignableLoadValuesWhileDisabled() {
+        feature.initialize();
         feature.getLoadScope().registerBinding(new RecordingBinding("load", calls));
 
         assertEquals(Collections.singletonList("load"), feature.getBoundValues(CharSequence.class));

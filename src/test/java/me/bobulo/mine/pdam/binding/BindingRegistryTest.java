@@ -112,6 +112,43 @@ public class BindingRegistryTest {
         assertTrue(registry.getBindings().isEmpty());
     }
 
+    @Test
+    public void ca23PartialInitializationClosesResourcesAndPreservesTheOriginalFailure() {
+        RuntimeException initializationFailure = new IllegalStateException("init failed");
+        RuntimeException cleanupFailure = new IllegalStateException("close failed");
+        PartialBinding binding = new PartialBinding(initializationFailure, cleanupFailure);
+
+        RuntimeException failure = assertThrows(IllegalStateException.class, () -> registry.registerBinding(binding));
+
+        assertSame(initializationFailure, failure);
+        assertSame(cleanupFailure, failure.getSuppressed()[0]);
+        assertEquals(1, binding.getClosures());
+        assertTrue(registry.getBindings().isEmpty());
+    }
+
+    private static final class PartialBinding extends RecordingBinding {
+        private final RuntimeException initializationFailure;
+        private final RuntimeException cleanupFailure;
+
+        private PartialBinding(RuntimeException initializationFailure, RuntimeException cleanupFailure) {
+            super("partial", new ArrayList<>());
+            this.initializationFailure = initializationFailure;
+            this.cleanupFailure = cleanupFailure;
+        }
+
+        @Override
+        public void init(BindingContext context) {
+            super.init(context);
+            throw initializationFailure;
+        }
+
+        @Override
+        public void close() {
+            super.close();
+            throw cleanupFailure;
+        }
+    }
+
     private static final class FailingBinding implements Binding<String> {
         private final IllegalStateException failure;
 
