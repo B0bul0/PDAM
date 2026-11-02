@@ -136,13 +136,14 @@ public final class BehaviorRegistry {
 
     /**
      * Activates attached instances once, e.g. when the owning scope activates.
+     * Stops when a lifecycle callback deactivates the owning scope.
      */
     public void enableAll() {
         if (!behaviors.isEmpty()) {
             scope.requireFeature();
         }
         int index = 0;
-        while (index < behaviors.size()) {
+        while (scope.isActive() && index < behaviors.size()) {
             FeatureBehavior behavior = behaviors.get(index);
             enable(behavior);
             if (index < behaviors.size() && behaviors.get(index) == behavior) {

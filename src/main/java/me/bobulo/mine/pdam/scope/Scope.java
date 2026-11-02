@@ -411,6 +411,7 @@ public final class Scope {
 
     /**
      * Activates consumers after binding initialization; requests during collection wait.
+     * Deactivation from a callback stops the remaining consumers.
      */
     public void activate() {
         requireRegistration();
@@ -426,7 +427,7 @@ public final class Scope {
             if (moduleRegistry != null) {
                 moduleRegistry.enableAll();
             }
-            if (behaviorRegistry != null) {
+            if (active && behaviorRegistry != null) {
                 behaviorRegistry.enableAll();
             }
         } catch (RuntimeException failure) {

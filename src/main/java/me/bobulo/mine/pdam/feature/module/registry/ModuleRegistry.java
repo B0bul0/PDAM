@@ -126,13 +126,14 @@ public final class ModuleRegistry {
 
     /**
      * Activates attached instances once, e.g. when the owning scope activates.
+     * Stops when a lifecycle callback deactivates the owning scope.
      */
     public void enableAll() {
         if (!modules.isEmpty()) {
             scope.requireFeature();
         }
         int index = 0;
-        while (index < modules.size()) {
+        while (scope.isActive() && index < modules.size()) {
             FeatureModule module = modules.get(index);
             enable(module);
             if (index < modules.size() && modules.get(index) == module) {
