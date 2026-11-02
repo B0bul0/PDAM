@@ -31,12 +31,15 @@ final class ScopeHierarchy {
 
     static void cleanupChildren(List<Scope> children) {
         RuntimeException failure = null;
-        while (children != null && !children.isEmpty()) {
+        // A reentrant child can remain registered until its outer cleanup finishes.
+        int index = children == null ? -1 : children.size() - 1;
+        while (index >= 0) {
             try {
-                children.get(children.size() - 1).cleanup();
+                children.get(index).cleanup();
             } catch (RuntimeException exception) {
                 failure = LifecycleCleanup.aggregate(failure, exception);
             }
+            index = Math.min(index - 1, children.size() - 1);
         }
         if (failure != null) {
             throw failure;
@@ -55,7 +58,7 @@ final class ScopeHierarchy {
     }
 
     static <T extends FeatureBehavior> void collectBehaviors(BehaviorRegistry registry, List<Scope> children,
-                                                            Class<T> type, Collection<? super T> result) {
+                                                             Class<T> type, Collection<? super T> result) {
         Objects.requireNonNull(type, "Behavior type");
         if (registry != null) {
             registry.collectBehaviors(type, result);
