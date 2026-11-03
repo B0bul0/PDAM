@@ -75,6 +75,7 @@ public final class BehaviorRegistry {
 
     /**
      * Removes one exact instance, e.g. unregisterBehavior(behavior).
+     * Keeps its identity reserved until all teardown callbacks and resources finish.
      */
     public void unregisterBehavior(FeatureBehavior behavior) {
         scope.requireFeature();
@@ -82,10 +83,14 @@ public final class BehaviorRegistry {
             throw new IllegalArgumentException("Behavior not registered: " + behavior);
         }
 
-        ComponentScopes owned = resources.remove(behavior);
-        LifecycleCleanup.run(() -> owned.disable(activation -> behavior.disable(new FeatureBehaviorDisableContext(activation))),
-          () -> behavior.onDetach(new FeatureBehaviorDetachContext(owned.getAttachment())),
-          owned.getAttachment()::cleanup);
+        ComponentScopes owned = resources.get(behavior);
+        try {
+            LifecycleCleanup.run(() -> owned.disable(activation -> behavior.disable(new FeatureBehaviorDisableContext(activation))),
+              () -> behavior.onDetach(new FeatureBehaviorDetachContext(owned.getAttachment())),
+              owned.getAttachment()::cleanup);
+        } finally {
+            resources.remove(behavior);
+        }
     }
 
     /**

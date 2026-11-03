@@ -25,21 +25,20 @@ public abstract class AbstractFeatureBehavior implements FeatureBehavior {
         return enabled;
     }
 
+    /** Rejects a second attachment while this instance is still attached, even to the same feature. */
     @Override
     public final void onAttach(@NotNull FeatureBehaviorAttachContext context) {
         Validate.notNull(context, "Attach context cannot be null");
         Feature feature = context.getFeature();
-        Validate.isTrue(this.feature == null || this.feature == feature,
-          "FeatureBehavior is initialized with a different Feature");
+        Validate.isTrue(this.feature == null,
+          "FeatureBehavior is already attached to a Feature");
 
-        if (this.feature == null) {
-            this.feature = feature;
-            try {
-                this.onInitialize(context);
-            } catch (RuntimeException failure) {
-                this.feature = null;
-                throw failure;
-            }
+        this.feature = feature;
+        try {
+            this.onInitialize(context);
+        } catch (RuntimeException failure) {
+            this.feature = null;
+            throw failure;
         }
     }
 

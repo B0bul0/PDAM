@@ -79,18 +79,23 @@ public final class ModuleRegistry {
 
     /**
      * Removes one exact instance, e.g. unregisterModule(module).
+     * Keeps its type reserved until all teardown callbacks and resources finish.
      */
     public void unregisterModule(FeatureModule module) {
         scope.requireFeature();
         if (module == null || byType.get(module.getClass()) != module || !removeIdentity(module)) {
             throw new IllegalArgumentException("Module not registered: " + module);
         }
-        byType.remove(module.getClass());
-        scope.unindexModule(module);
-        ComponentScopes owned = resources.remove(module);
-        LifecycleCleanup.run(() -> disable(module, owned),
-          () -> module.onDetach(new FeatureModuleDetachContext(owned.getAttachment())),
-          owned.getAttachment()::cleanup);
+        ComponentScopes owned = resources.get(module);
+        try {
+            LifecycleCleanup.run(() -> disable(module, owned),
+              () -> module.onDetach(new FeatureModuleDetachContext(owned.getAttachment())),
+              owned.getAttachment()::cleanup);
+        } finally {
+            resources.remove(module);
+            byType.remove(module.getClass());
+            scope.unindexModule(module);
+        }
     }
 
     /**

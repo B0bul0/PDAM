@@ -24,21 +24,20 @@ public abstract class AbstractFeatureModule implements FeatureModule {
         return enabled;
     }
 
+    /** Rejects a second attachment while this instance is still attached, even to the same feature. */
     @Override
     public final void onAttach(@NotNull FeatureModuleAttachContext context) {
         Validate.notNull(context, "Attach context cannot be null");
         Feature feature = context.getFeature();
-        Validate.isTrue(this.feature == null || this.feature == feature,
-          "FeatureModule is initialized with a different Feature");
+        Validate.isTrue(this.feature == null,
+          "FeatureModule is already attached to a Feature");
 
-        if (this.feature == null) {
-            this.feature = feature;
-            try {
-                this.onInitialize(context);
-            } catch (RuntimeException failure) {
-                this.feature = null;
-                throw failure;
-            }
+        this.feature = feature;
+        try {
+            this.onInitialize(context);
+        } catch (RuntimeException failure) {
+            this.feature = null;
+            throw failure;
         }
     }
 
