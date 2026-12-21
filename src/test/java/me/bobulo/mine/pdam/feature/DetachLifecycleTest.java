@@ -54,7 +54,7 @@ class DetachLifecycleTest {
 
         assertSame(feature, module.featureDuringDetach);
         assertSame(feature, module.context.getFeature());
-        assertSame(feature.getLoadScope(), module.context.getScope());
+        assertSame(feature.getLoadScope(), module.context.getScope().getParent());
         assertFalse(module.enabledDuringDetach);
         assertNull(module.getFeature());
         assertNull(feature.getModule(DetachModule.class));
@@ -84,6 +84,7 @@ class DetachLifecycleTest {
         feature.addModule(module);
         feature.addBehavior(behavior);
         feature.getLoadScope().registerBinding(binding);
+        feature.initialize();
 
         assertSame(failure, assertThrows(IllegalStateException.class, feature.getLoadScope()::cleanup));
 
@@ -103,6 +104,7 @@ class DetachLifecycleTest {
         RecordingBinding binding = new RecordingBinding("lifetime", new ArrayList<>());
         feature.addBehavior(behavior);
         feature.getLoadScope().registerBinding(binding);
+        feature.initialize();
 
         assertSame(failure, assertThrows(IllegalStateException.class, feature.getLoadScope()::cleanup));
 

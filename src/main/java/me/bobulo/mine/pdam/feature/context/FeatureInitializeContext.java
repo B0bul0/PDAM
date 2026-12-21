@@ -4,7 +4,7 @@ import me.bobulo.mine.pdam.scope.Scope;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Initializes persistent resources in the load scope.
+ * Collects persistent resources that start after the initialization hook returns.
  */
 public final class FeatureInitializeContext extends FeatureLifecycleContext {
 

@@ -12,7 +12,7 @@ public final class ShowInvisibleEntitiesFeature extends AbstractFeature {
     public static final String FEATURE_ID = "show_invisible_entities";
 
     // Feature to show invisible entities
-    public static boolean showInvisibleEntities = true;
+    public static boolean showInvisibleEntities = false;
 
     public ShowInvisibleEntitiesFeature() {
         super(FEATURE_ID);

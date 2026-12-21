@@ -14,7 +14,7 @@ public interface FeatureModule {
 
     /**
      * Attaches this unique component, e.g. scope.registerModule(module).
-     * The context exposes the scope that owns this registration.
+     * The context exposes this module's own initialization scope.
      */
     default void onAttach(@NotNull FeatureModuleAttachContext context) {
     }
@@ -35,7 +35,7 @@ public interface FeatureModule {
     /**
      * Disables the module, deactivating its functionality.
      * This is typically called when the parent feature is disabled.
-     * The activation scope remains available until all disable callbacks finish.
+     * This module's activation scope remains available throughout its disable callback.
      */
     void disable(@NotNull FeatureModuleDisableContext context);
 

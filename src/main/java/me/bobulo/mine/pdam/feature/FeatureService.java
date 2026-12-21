@@ -53,7 +53,9 @@ public final class FeatureService {
             try {
                 feature.uninitialize();
             } finally {
-                features.remove(id);
+                if (feature.getLoadScope().isClosed()) {
+                    features.remove(id, feature);
+                }
             }
         }
     }
@@ -131,9 +133,9 @@ public final class FeatureService {
     public <T extends FeatureBehavior> List<T> getAllBehaviors(@NotNull Class<T> behaviorClass) {
         List<T> behaviors = new ArrayList<>();
         for (Feature feature : features.values()) {
-            feature.getLoadScope().getBehaviorRegistry().collectBehaviors(behaviorClass, behaviors);
+            feature.getLoadScope().collectBehaviors(behaviorClass, behaviors);
             if (feature.getEnableScope() != null) {
-                feature.getEnableScope().getBehaviorRegistry().collectBehaviors(behaviorClass, behaviors);
+                feature.getEnableScope().collectBehaviors(behaviorClass, behaviors);
             }
         }
         return behaviors;

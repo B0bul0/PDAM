@@ -13,7 +13,8 @@ public interface Binding<T> extends AutoCloseable {
 
     /**
      * Initializes this binding and its resources in the supplied context.
-     * Called by the registry, for example through {@code scope.registerBinding(binding)}.
+     * Called after the collecting hook returns; registrations in ready scopes start immediately.
+     * A failed initialization is followed by close() to undo partial external effects.
      */
     void init(@NotNull BindingContext context);
 
@@ -26,6 +27,8 @@ public interface Binding<T> extends AutoCloseable {
     /**
      * Unregisters and releases the resources owned by this binding.
      * Called on removal or cleanup, for example through {@code scope.cleanup()}.
+     * Implementations must also handle partially initialized resources safely.
+     * A pending binding whose init never started is only released, without close().
      */
     @Override
     void close();

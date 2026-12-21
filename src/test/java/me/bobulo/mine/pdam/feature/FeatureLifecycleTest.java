@@ -3,7 +3,9 @@ package me.bobulo.mine.pdam.feature;
 import me.bobulo.mine.pdam.PDAM;
 import me.bobulo.mine.pdam.config.ConfigService;
 import me.bobulo.mine.pdam.config.InMemoryConfig;
+import me.bobulo.mine.pdam.feature.behavior.CallbackFeatureBehavior;
 import me.bobulo.mine.pdam.feature.behavior.EnabledFeatureBehavior;
+import me.bobulo.mine.pdam.feature.event.FeatureDisabledEvent;
 import me.bobulo.mine.pdam.feature.module.AbstractFeatureModule;
 import me.bobulo.mine.pdam.feature.module.context.FeatureModuleAttachContext;
 import me.bobulo.mine.pdam.feature.module.context.FeatureModuleDetachContext;
@@ -51,14 +53,15 @@ public class FeatureLifecycleTest {
     @Test
     public void ca03AttachmentProvidesTheLifetimeScopeBeforeRegistration() {
         FeatureService service = new FeatureService();
+        assertEquals(0, module.loadBinding.getInitializations());
         service.registerFeature(feature);
 
         assertSame(feature, service.getFeature(feature.getId()));
         assertFalse(feature.isEnabled());
         assertNull(feature.getEnableScope());
-        assertSame(feature.getLoadScope(), module.loadBinding.getContext().getScope());
+        assertSame(feature.getLoadScope(), module.loadBinding.getContext().getScope().getParent());
         assertEquals(1, module.loadBinding.getInitializations());
-        assertTrue(calls.isEmpty());
+        assertEquals(Arrays.asList("init:load"), calls);
     }
 
     @Test
@@ -66,10 +69,10 @@ public class FeatureLifecycleTest {
         feature.enable();
 
         assertTrue(feature.isEnabled());
-        assertSame(feature.getLoadScope(), module.loadBinding.getContext().getScope());
-        assertSame(feature.getEnableScope(), module.enableBinding.getContext().getScope());
+        assertSame(feature.getLoadScope(), module.loadBinding.getContext().getScope().getParent());
+        assertSame(feature.getEnableScope(), module.enableBinding.getContext().getScope().getParent());
         assertEquals(1, module.loadBinding.getInitializations());
-        assertEquals(Arrays.asList("enable", "init:enable"), calls);
+        assertEquals(Arrays.asList("init:load", "enable", "init:enable"), calls);
     }
 
     @Test
@@ -112,7 +115,7 @@ public class FeatureLifecycleTest {
             feature.disable();
 
             assertFalse(enabled.getEnabledConfig().get());
-            assertEquals(Arrays.asList("enable", "init:enable", "disable", "close:enable"), calls);
+            assertEquals(Arrays.asList("init:load", "enable", "init:enable", "disable", "close:enable"), calls);
         }
     }
 
@@ -179,7 +182,7 @@ public class FeatureLifecycleTest {
 
         assertFalse(feature.isEnabled());
         assertEquals(1, module.loadBinding.getClosures());
-        assertEquals(Arrays.asList("detach", "close:load"), calls);
+        assertEquals(Arrays.asList("init:load", "detach", "close:load"), calls);
     }
 
     @Test
@@ -209,19 +212,20 @@ public class FeatureLifecycleTest {
         RecordingModule added = active.getModule(RecordingModule.class);
         active.removeModule(added);
         assertEquals(Arrays.asList("attach", "init:load", "enable", "init:enable",
-                "disable", "detach"), calls);
+                "disable", "close:enable", "detach", "close:load"), calls);
         assertNull(added.getFeature());
     }
 
     @Test
     public void ca06DisabledFeatureOnlyAttachesAndDetachesTheModule() {
         TestFeature disabled = TestFeature.of("disabled");
+        disabled.initialize();
         RecordingModule added = new RecordingModule(calls);
 
         disabled.addModule(added);
         disabled.removeModule(added);
 
-        assertEquals(Arrays.asList("attach", "init:load", "detach"), calls);
+        assertEquals(Arrays.asList("attach", "init:load", "detach", "close:load"), calls);
         assertNull(added.getFeature());
     }
 
@@ -232,7 +236,7 @@ public class FeatureLifecycleTest {
         feature.disable();
         feature.disable();
 
-        assertEquals(Arrays.asList("enable", "init:enable", "disable", "close:enable"), calls);
+        assertEquals(Arrays.asList("init:load", "enable", "init:enable", "disable", "close:enable"), calls);
         assertEquals(1, module.loadBinding.getInitializations());
         assertSame(feature, module.getFeature());
     }
@@ -245,8 +249,111 @@ public class FeatureLifecycleTest {
         service.unregisterFeature(feature.getId());
         service.unregisterFeature(feature.getId());
 
-        assertEquals(Arrays.asList("detach", "close:load"), calls);
+        assertEquals(Arrays.asList("init:load", "detach", "close:load"), calls);
         assertEquals(1, module.loadBinding.getClosures());
+    }
+
+    @Test
+    public void ca33RemovalIgnoresReactivationFromTheDisabledEvent() {
+        FeatureService service = new FeatureService();
+        service.registerFeature(feature);
+        feature.enable();
+        RecordingBinding activation = module.enableBinding;
+        events.when(() -> EventUtils.callEvent(any(FeatureDisabledEvent.class))).thenAnswer(invocation -> {
+            feature.enable();
+            return null;
+        });
+
+        service.unregisterFeature(feature.getId());
+
+        assertNull(service.getFeature(feature.getId()));
+        assertNull(feature.getEnableScope());
+        assertTrue(feature.getLoadScope().isClosed());
+        assertNull(module.getFeature());
+        assertSame(activation, module.enableBinding);
+        assertEquals(1, activation.getClosures());
+        assertEquals(1, module.loadBinding.getClosures());
+    }
+
+    @Test
+    public void ca33RemovalStillCleansUpWhenTheDisabledEventRequestsEnableAndFails() {
+        FeatureService service = new FeatureService();
+        service.registerFeature(feature);
+        feature.enable();
+        IllegalStateException failure = new IllegalStateException("disabled event failed");
+        events.when(() -> EventUtils.callEvent(any(FeatureDisabledEvent.class))).thenAnswer(invocation -> {
+            feature.enable();
+            throw failure;
+        });
+
+        assertSame(failure, assertThrows(IllegalStateException.class,
+                () -> service.unregisterFeature(feature.getId())));
+
+        assertNull(service.getFeature(feature.getId()));
+        assertNull(feature.getEnableScope());
+        assertTrue(feature.getLoadScope().isClosed());
+        assertNull(module.getFeature());
+        assertEquals(1, module.enableBinding.getClosures());
+        assertEquals(1, module.loadBinding.getClosures());
+    }
+
+    @Test
+    public void ca04AnOrdinaryDisabledEventCanStillReenableTheFeature() {
+        feature.enable();
+        Scope previous = feature.getEnableScope();
+        RecordingBinding activation = module.enableBinding;
+        events.when(() -> EventUtils.callEvent(any(FeatureDisabledEvent.class))).thenAnswer(invocation -> {
+            feature.enable();
+            return null;
+        });
+
+        feature.disable();
+
+        assertTrue(feature.isEnabled());
+        assertTrue(module.isEnabled());
+        assertNotSame(previous, feature.getEnableScope());
+        assertTrue(previous.isClosed());
+        assertEquals(1, activation.getClosures());
+        assertEquals(0, module.loadBinding.getClosures());
+    }
+
+    @Test
+    public void ca34RejectedRemovalDuringEnablePreservesRegistrationAndAllowsRetry() {
+        FeatureService service = new FeatureService();
+        service.registerFeature(feature);
+        CallbackFeatureBehavior removal = CallbackFeatureBehavior.enableOnly(
+                () -> service.unregisterFeature(feature.getId()));
+        feature.addBehavior(removal);
+
+        assertThrows(IllegalArgumentException.class, feature::enable);
+
+        assertSame(feature, service.getFeature(feature.getId()));
+        assertFalse(feature.getLoadScope().isClosed());
+        assertEquals(0, module.loadBinding.getClosures());
+        feature.removeBehavior(removal);
+        feature.enable();
+        assertTrue(feature.isEnabled());
+        service.unregisterFeature(feature.getId());
+    }
+
+    @Test
+    public void ca34RejectedRemovalDuringDisablePreservesRegistrationForLaterRemoval() {
+        FeatureService service = new FeatureService();
+        service.registerFeature(feature);
+        CallbackFeatureBehavior removal = CallbackFeatureBehavior.disableOnly(
+                () -> service.unregisterFeature(feature.getId()));
+        feature.addBehavior(removal);
+        feature.enable();
+
+        assertThrows(IllegalArgumentException.class, feature::disable);
+
+        assertSame(feature, service.getFeature(feature.getId()));
+        assertFalse(feature.getLoadScope().isClosed());
+        assertEquals(0, module.loadBinding.getClosures());
+        feature.removeBehavior(removal);
+        service.unregisterFeature(feature.getId());
+        assertNull(service.getFeature(feature.getId()));
+        assertTrue(feature.getLoadScope().isClosed());
     }
 
     private static class RecordingModule extends AbstractFeatureModule {

@@ -54,10 +54,10 @@ class ModuleLifecycleContextTest {
         assertSame(feature, module.enable.getFeature());
         assertSame(feature, module.disable.getFeature());
         assertSame(feature, module.detach.getFeature());
-        assertSame(feature.getLoadScope(), module.attach.getScope());
-        assertSame(feature.getLoadScope(), module.detach.getScope());
-        assertSame(activation, module.enable.getScope());
-        assertSame(activation, module.disable.getScope());
+        assertSame(feature.getLoadScope(), module.attach.getScope().getParent());
+        assertSame(module.attach.getScope(), module.detach.getScope());
+        assertSame(activation, module.enable.getScope().getParent());
+        assertSame(module.enable.getScope(), module.disable.getScope());
         assertEquals(Arrays.asList("attach", "enable", "disable", "detach"), calls);
     }
 
@@ -70,10 +70,10 @@ class ModuleLifecycleContextTest {
 
         feature.disable();
 
-        assertSame(activation, module.attach.getScope());
-        assertSame(activation, module.enable.getScope());
-        assertSame(activation, module.disable.getScope());
-        assertSame(activation, module.detach.getScope());
+        assertSame(activation, module.attach.getScope().getParent());
+        assertSame(activation, module.enable.getScope().getParent());
+        assertSame(module.enable.getScope(), module.disable.getScope());
+        assertSame(module.attach.getScope(), module.detach.getScope());
         assertNull(feature.getEnableScope());
         assertNull(feature.getModule(ContextModule.class));
         assertEquals(Arrays.asList("attach", "enable", "disable", "detach"), calls);
@@ -88,10 +88,10 @@ class ModuleLifecycleContextTest {
         owner.activate();
         owner.cleanup();
 
-        assertSame(owner, module.attach.getScope());
-        assertSame(owner, module.enable.getScope());
-        assertSame(owner, module.disable.getScope());
-        assertSame(owner, module.detach.getScope());
+        assertSame(owner, module.attach.getScope().getParent());
+        assertSame(owner, module.enable.getScope().getParent());
+        assertSame(module.enable.getScope(), module.disable.getScope());
+        assertSame(module.attach.getScope(), module.detach.getScope());
         assertNull(feature.getEnableScope());
         assertEquals(Arrays.asList("attach", "enable", "disable", "detach"), calls);
     }
@@ -108,8 +108,8 @@ class ModuleLifecycleContextTest {
         feature.enable();
 
         assertSame(attachment, module.attach);
-        assertSame(feature.getLoadScope(), attachment.getScope());
-        assertSame(feature.getEnableScope(), module.enable.getScope());
+        assertSame(feature.getLoadScope(), attachment.getScope().getParent());
+        assertSame(feature.getEnableScope(), module.enable.getScope().getParent());
         assertNotSame(first.getScope(), module.enable.getScope());
         assertSame(first.getScope(), module.disable.getScope());
         assertEquals(Arrays.asList("attach", "enable", "disable", "enable"), calls);
@@ -124,9 +124,9 @@ class ModuleLifecycleContextTest {
 
         feature.disable();
 
-        assertSame(feature.getLoadScope(), module.loadBinding.getContext().getScope());
-        assertSame(activation, module.enableBinding.getContext().getScope());
-        assertSame(activation, module.disable.getScope());
+        assertSame(feature.getLoadScope(), module.loadBinding.getContext().getScope().getParent());
+        assertSame(activation, module.enableBinding.getContext().getScope().getParent());
+        assertSame(module.enableBinding.getContext().getScope(), module.disable.getScope());
         assertEquals(0, module.loadBinding.getClosures());
         assertEquals(1, module.enableBinding.getClosures());
         feature.getLoadScope().cleanup();
@@ -143,8 +143,9 @@ class ModuleLifecycleContextTest {
 
         assertSame(failure, assertThrows(IllegalStateException.class, feature::enable));
 
-        assertSame(module.enableBinding.getContext().getScope(), module.disable.getScope());
-        assertEquals(1, module.enableBinding.getClosures());
+        assertSame(module.activationScope, module.disable.getScope());
+        assertEquals(0, module.enableBinding.getInitializations());
+        assertEquals(0, module.enableBinding.getClosures());
         assertEquals(0, module.loadBinding.getClosures());
         assertFalse(module.isEnabled());
         assertNull(feature.getEnableScope());
@@ -203,6 +204,7 @@ class ModuleLifecycleContextTest {
         private final List<String> calls;
         private RecordingBinding loadBinding;
         private RecordingBinding enableBinding;
+        private Scope activationScope;
         private FeatureModuleDisableContext disable;
         private RuntimeException enableFailure;
 
@@ -220,6 +222,7 @@ class ModuleLifecycleContextTest {
         @Override
         protected void onEnable(FeatureModuleEnableContext context) {
             assertSame(getFeature(), context.getFeature());
+            activationScope = context.getScope();
             enableBinding = new RecordingBinding("enable", calls);
             context.getScope().registerBinding(enableBinding);
             if (enableFailure != null) {

@@ -4,7 +4,7 @@ import me.bobulo.mine.pdam.scope.Scope;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Disables a behavior while its feature activation scope, or directly activated owner, is available.
+ * Disables a behavior before its own activation resources are released.
  */
 public final class FeatureBehaviorDisableContext extends FeatureBehaviorContext {
 

@@ -17,13 +17,13 @@ import org.apache.commons.lang3.Validate;
  */
 final class FeatureController {
     private final AbstractFeature feature;
-    private final Scope loadScope;
+    private Scope loadScope;
     private Scope enableScope;
     private Phase phase = Phase.NEW;
 
     FeatureController(AbstractFeature feature) {
         this.feature = feature;
-        this.loadScope = new Scope(feature);
+        this.loadScope = Scope.preparing(feature);
     }
 
     Scope getLoadScope() {
@@ -43,9 +43,13 @@ final class FeatureController {
         if (phase != Phase.NEW) {
             return;
         }
+        if (loadScope.isClosed()) {
+            loadScope = Scope.preparing(feature);
+        }
         phase = Phase.INITIALIZING;
         try {
             feature.onInitialize(new FeatureInitializeContext(loadScope));
+            loadScope.completeInitialization();
             boolean enableRequested = phase == Phase.ENABLE_REQUESTED;
             phase = Phase.DISABLED;
             if (enableRequested) {
@@ -74,10 +78,11 @@ final class FeatureController {
             return;
         }
         phase = Phase.ENABLING;
-        enableScope = new Scope(feature);
+        enableScope = Scope.preparing(feature);
         try {
-            enableScope.activate();
             feature.onEnable(new FeatureEnableContext(enableScope));
+            enableScope.completeInitialization();
+            enableScope.activate();
             loadScope.activate();
         } catch (RuntimeException failure) {
             phase = Phase.DISABLING;
@@ -88,10 +93,19 @@ final class FeatureController {
             throw failure;
         }
         phase = Phase.ENABLED;
-        EventUtils.callEvent(new FeatureEnabledEvent(feature));
+        try {
+            EventUtils.callEvent(new FeatureEnabledEvent(feature));
+        } catch (RuntimeException failure) {
+            rollback(failure, this::disable);
+            throw failure;
+        }
     }
 
     void disable() {
+        disable(Phase.DISABLED);
+    }
+
+    private void disable(Phase nextPhase) {
         requireMainThread();
         if (phase == Phase.ENABLE_REQUESTED) {
             phase = Phase.INITIALIZING;
@@ -106,7 +120,7 @@ final class FeatureController {
                     loadScope::deactivate, enableScope::cleanup);
         } finally {
             enableScope = null;
-            phase = Phase.DISABLED;
+            phase = nextPhase;
         }
         EventUtils.callEvent(new FeatureDisabledEvent(feature));
     }
@@ -114,12 +128,13 @@ final class FeatureController {
     void uninitialize() {
         requireMainThread();
         if (phase == Phase.NEW) {
+            loadScope.cleanup();
             return;
         }
         Validate.isTrue(phase == Phase.DISABLED || phase == Phase.ENABLED,
                 "Feature cannot be removed during a lifecycle transition: " + feature.getId());
         try {
-            LifecycleCleanup.run(this::disable, () -> {
+            LifecycleCleanup.run(() -> disable(Phase.UNINITIALIZING), () -> {
                 phase = Phase.UNINITIALIZING;
                 feature.onUninitialize(new FeatureUninitializeContext(loadScope));
             }, loadScope::cleanup);

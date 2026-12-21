@@ -10,7 +10,12 @@ import me.bobulo.mine.pdam.feature.module.FeatureModule;
 import me.bobulo.mine.pdam.feature.module.registry.ModuleRegistry;
 import me.bobulo.mine.pdam.util.ThreadUtils;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * Owns module, behavior and binding registrations for one lifecycle.
@@ -18,10 +23,17 @@ import java.util.List;
 public final class Scope {
 
     private final Feature feature;
-    private final ModuleRegistry moduleRegistry = new ModuleRegistry(this);
-    private final BehaviorRegistry behaviorRegistry = new BehaviorRegistry(this);
-    private final BindingRegistry bindingRegistry = new BindingRegistry(new BindingContext(this));
+    private final Scope parent;
+    private final ScopeStartup startup;
+    private ModuleRegistry moduleRegistry;
+    private BehaviorRegistry behaviorRegistry;
+    private BindingRegistry bindingRegistry;
+    private List<Scope> children;
+    private List<Runnable> cleanupActions;
+    private Map<Class<? extends FeatureModule>, FeatureModule> moduleIndex;
     private boolean active;
+    private boolean cleaning;
+    private boolean closed;
 
     /**
      * Creates an independent resource scope, e.g. new Scope().
@@ -34,13 +46,138 @@ public final class Scope {
      * Creates a feature scope, e.g. new Scope(feature).
      */
     public Scope(Feature feature) {
+        this(feature, null, ScopeStartup.Phase.READY);
+    }
+
+    private Scope(Feature feature, Scope parent, ScopeStartup.Phase phase) {
         this.feature = feature;
+        this.parent = parent;
+        startup = new ScopeStartup(this, phase);
+    }
+
+    /** Creates a scope that collects bindings until completeInitialization(). */
+    public static Scope preparing() {
+        return preparing(null);
+    }
+
+    /** Creates a collecting feature scope, e.g. Scope.preparing(feature). */
+    public static Scope preparing(Feature feature) {
+        return new Scope(feature, null, ScopeStartup.Phase.COLLECTING);
+    }
+
+    /**
+     * Creates an owned lifecycle, e.g. a module's initialization scope.
+     */
+    public Scope createChild() {
+        return createChild(allowsChildInitialization() ? ScopeStartup.Phase.READY : ScopeStartup.Phase.WAITING);
+    }
+
+    /** Creates a child whose hook must complete before its bindings can start. */
+    public Scope createPreparingChild() {
+        return createChild(ScopeStartup.Phase.COLLECTING);
+    }
+
+    private Scope createChild(ScopeStartup.Phase phase) {
+        requireRegistration();
+        Scope child = new Scope(feature, this, phase);
+        if (children == null) {
+            children = new ArrayList<>();
+        }
+        children.add(child);
+        return child;
+    }
+
+    /** Returns the owning scope, e.g. context.getScope().getParent(). */
+    public Scope getParent() {
+        return parent;
+    }
+
+    /** Whether cleanup has ended this lifecycle; closed scopes cannot be reused. */
+    public boolean isClosed() {
+        return closed;
+    }
+
+    /**
+     * Rejects late registration and off-thread mutations before external effects.
+     */
+    public void requireRegistration() {
+        requireMutation();
+        if (closed || cleaning || startup.hasFailed()) {
+            throw new IllegalStateException("Cannot register resources in an ending or closed scope");
+        }
+    }
+
+    /**
+     * Validates the lifecycle thread, including removals during cleanup.
+     */
+    public void requireMutation() {
+        if (feature != null) {
+            requireFeature();
+        }
+    }
+
+    /**
+     * Lifecycle owner boundary: starts collected resources once the parent permits startup.
+     * Feature/component callbacks leave this call to the framework after returning.
+     * On failure, the owner must clean up the scope, preserving its own teardown callbacks.
+     */
+    public void completeInitialization() {
+        requireRegistration();
+        startup.complete();
+    }
+
+    /** Whether this scope has completed its bindings and waiting child scopes. */
+    public boolean isReady() {
+        return !closed && !cleaning && startup.isReady();
+    }
+
+    /** Internal registration gate; bindings registered by an initializer remain queued. */
+    public boolean shouldInitializeBindings() {
+        return !closed && !cleaning && startup.permitsChildren();
+    }
+
+    /** Internal startup gate, also preventing registry callers from bypassing a parent hook. */
+    public boolean allowsBindingInitialization() {
+        return !closed && !cleaning && startup.permitsBindings();
+    }
+
+    boolean allowsChildInitialization() {
+        return !closed && !cleaning && startup.permitsChildren();
+    }
+
+    void initializeBindings() {
+        if (bindingRegistry != null) {
+            bindingRegistry.initializePending();
+        }
+    }
+
+    void initializeChildren() {
+        ScopeHierarchy.initializeChildren(children);
+    }
+
+    void initializeWhenReady() {
+        startup.initializeWhenReady();
+    }
+
+    /**
+     * Records state cleanup after components and bindings, e.g. scope.onCleanup(history::clear).
+     */
+    public void onCleanup(Runnable action) {
+        requireRegistration();
+        Objects.requireNonNull(action, "Cleanup action");
+        if (cleanupActions == null) {
+            cleanupActions = new ArrayList<>();
+        }
+        cleanupActions.add(action);
     }
 
     /**
      * Returns the module registry, e.g. scope.getModuleRegistry().getModule(MyModule.class).
      */
     public ModuleRegistry getModuleRegistry() {
+        if (moduleRegistry == null) {
+            moduleRegistry = new ModuleRegistry(this);
+        }
         return moduleRegistry;
     }
 
@@ -48,6 +185,9 @@ public final class Scope {
      * Returns the behavior registry, e.g. scope.getBehaviorRegistry().getBehaviors(MyBehavior.class).
      */
     public BehaviorRegistry getBehaviorRegistry() {
+        if (behaviorRegistry == null) {
+            behaviorRegistry = new BehaviorRegistry(this);
+        }
         return behaviorRegistry;
     }
 
@@ -55,6 +195,9 @@ public final class Scope {
      * Returns the binding registry, e.g. scope.getBindingRegistry().gets(Listener.class).
      */
     public BindingRegistry getBindingRegistry() {
+        if (bindingRegistry == null) {
+            bindingRegistry = new BindingRegistry(new BindingContext(this));
+        }
         return bindingRegistry;
     }
 
@@ -62,7 +205,7 @@ public final class Scope {
      * Registers a unique module, e.g. scope.registerModule(module).
      */
     public Scope registerModule(FeatureModule module) {
-        moduleRegistry.registerModule(module);
+        getModuleRegistry().registerModule(module);
         return this;
     }
 
@@ -70,7 +213,19 @@ public final class Scope {
      * Removes a module and releases its callbacks.
      */
     public Scope unregisterModule(FeatureModule module) {
-        moduleRegistry.unregisterModule(module);
+        if (moduleRegistry != null && moduleRegistry.owns(module)) {
+            moduleRegistry.unregisterModule(module);
+        } else if (children != null) {
+            for (Scope child : children) {
+                if (child.getModule(module.getClass()) == module) {
+                    child.unregisterModule(module);
+                    return this;
+                }
+            }
+            throw new IllegalArgumentException("Module not registered: " + module);
+        } else {
+            throw new IllegalArgumentException("Module not registered: " + module);
+        }
         return this;
     }
 
@@ -78,7 +233,7 @@ public final class Scope {
      * Registers a repeatable behavior, e.g. scope.registerBehavior(behavior).
      */
     public Scope registerBehavior(FeatureBehavior behavior) {
-        behaviorRegistry.registerBehavior(behavior);
+        getBehaviorRegistry().registerBehavior(behavior);
         return this;
     }
 
@@ -86,31 +241,43 @@ public final class Scope {
      * Removes a behavior and releases its callbacks.
      */
     public Scope unregisterBehavior(FeatureBehavior behavior) {
-        behaviorRegistry.unregisterBehavior(behavior);
+        if (behaviorRegistry != null && behaviorRegistry.contains(behavior)) {
+            behaviorRegistry.unregisterBehavior(behavior);
+        } else if (children != null) {
+            for (Scope child : children) {
+                if (child.containsBehavior(behavior)) {
+                    child.unregisterBehavior(behavior);
+                    return this;
+                }
+            }
+            throw new IllegalArgumentException("Behavior not registered: " + behavior);
+        } else {
+            throw new IllegalArgumentException("Behavior not registered: " + behavior);
+        }
         return this;
     }
 
     /**
-     * Initializes a binding immediately, e.g. scope.registerBinding(binding).
+     * Registers a binding; collecting scopes defer init until their hook completes.
      */
     public Scope registerBinding(Binding<?> binding) {
-        bindingRegistry.registerBinding(binding);
+        getBindingRegistry().registerBinding(binding);
         return this;
     }
 
     /**
-     * Initializes several bindings, e.g. scope.registerBindings(first, second).
+     * Registers several bindings, e.g. scope.registerBindings(first, second).
      */
     public Scope registerBindings(Binding<?>... bindings) {
-        bindingRegistry.registerBindings(bindings);
+        getBindingRegistry().registerBindings(bindings);
         return this;
     }
 
     /**
-     * Removes and closes a binding, e.g. scope.unregisterBinding(binding).
+     * Removes a binding, closing it only if init started, e.g. scope.unregisterBinding(binding).
      */
     public Scope unregisterBinding(Binding<?> binding) {
-        bindingRegistry.unregisterBinding(binding);
+        getBindingRegistry().unregisterBinding(binding);
         return this;
     }
 
@@ -118,35 +285,108 @@ public final class Scope {
      * Returns bindings for inspection; registration methods own mutation.
      */
     public List<Binding<?>> getBindings() {
-        return bindingRegistry.getBindings();
+        return getBindingRegistry().getBindings();
     }
 
     /**
      * Looks up a unique module, e.g. scope.getModule(MyModule.class).
      */
     public <T extends FeatureModule> T getModule(Class<T> type) {
-        return moduleRegistry.getModule(type);
+        Objects.requireNonNull(type, "Module type");
+        return moduleIndex == null ? null : type.cast(moduleIndex.get(type));
+    }
+
+    /**
+     * Internal index update, preserving constant-time lookup throughout the owning tree.
+     */
+    public void indexModule(FeatureModule module) {
+        requireRegistration();
+        for (Scope owner = this; owner != null; owner = owner.parent) {
+            if (owner.getModule(module.getClass()) != null) {
+                throw new IllegalArgumentException("Module already registered: " + module);
+            }
+        }
+        for (Scope owner = this; owner != null; owner = owner.parent) {
+            if (owner.moduleIndex == null) {
+                owner.moduleIndex = new HashMap<>();
+            }
+            owner.moduleIndex.put(module.getClass(), module);
+        }
+    }
+
+    /**
+     * Internal index removal; exact identity protects a replacement registration.
+     */
+    public void unindexModule(FeatureModule module) {
+        requireMutation();
+        for (Scope owner = this; owner != null; owner = owner.parent) {
+            if (owner.moduleIndex != null && owner.moduleIndex.get(module.getClass()) == module) {
+                owner.moduleIndex.remove(module.getClass());
+            }
+        }
+    }
+
+    /**
+     * Appends modules owned by this scope and its children without intermediate lists.
+     */
+    public void collectModules(Collection<FeatureModule> result) {
+        ScopeHierarchy.collectModules(moduleRegistry, children, result);
     }
 
     /**
      * Looks up every behavior of a type, e.g. scope.getBehaviors(MyBehavior.class).
      */
     public <T extends FeatureBehavior> List<T> getBehaviors(Class<T> type) {
-        return behaviorRegistry.getBehaviors(type);
+        List<T> result = new ArrayList<>();
+        collectBehaviors(type, result);
+        return result;
     }
 
     /**
-     * Looks up the first bound value of a type, e.g. scope.get(Listener.class).
+     * Appends matching behaviors, including registrations made by child components.
+     */
+    public <T extends FeatureBehavior> void collectBehaviors(Class<T> type, Collection<? super T> result) {
+        ScopeHierarchy.collectBehaviors(behaviorRegistry, children, type, result);
+    }
+
+    /**
+     * Finds an exact behavior instance in the owning subtree, including pending attach.
+     */
+    public boolean containsBehavior(FeatureBehavior behavior) {
+        return ScopeHierarchy.containsBehavior(behaviorRegistry, children, behavior);
+    }
+
+    /**
+     * Checks assignable behavior types without allocating a query result.
+     */
+    public boolean hasBehavior(Class<? extends FeatureBehavior> type) {
+        return ScopeHierarchy.hasBehavior(behaviorRegistry, children, type);
+    }
+
+    /**
+     * Looks up a bound value, searching ancestors when this subtree has none.
      */
     public <T> T get(Class<T> type) {
-        return bindingRegistry.get(type);
+        T value = findBoundValue(type);
+        return value != null || parent == null ? value : parent.get(type);
+    }
+
+    <T> T findBoundValue(Class<T> type) {
+        return ScopeHierarchy.findBoundValue(bindingRegistry, children, type);
     }
 
     /**
      * Looks up all assignable bound values, e.g. scope.gets(Listener.class).
      */
     public <T> List<T> gets(Class<T> type) {
-        return bindingRegistry.gets(type);
+        Objects.requireNonNull(type, "Bound value type");
+        List<T> result = new ArrayList<>();
+        collectBoundValues(type, result);
+        return result;
+    }
+
+    <T> void collectBoundValues(Class<T> type, List<T> result) {
+        ScopeHierarchy.collectBoundValues(bindingRegistry, children, type, result);
     }
 
     /**
@@ -170,18 +410,34 @@ public final class Scope {
     }
 
     /**
-     * Activates components once; registrations made during callbacks activate immediately.
+     * Activates consumers after binding initialization; requests during collection wait.
+     * Deactivation from a callback stops the remaining consumers.
      */
     public void activate() {
-        if (feature != null) {
-            requireFeature();
+        requireRegistration();
+        if (!startup.isReady()) {
+            startup.requestActivation();
+            return;
         }
         if (active) {
             return;
         }
         active = true;
-        moduleRegistry.enableAll();
-        behaviorRegistry.enableAll();
+        try {
+            if (moduleRegistry != null) {
+                moduleRegistry.enableAll();
+            }
+            if (active && behaviorRegistry != null) {
+                behaviorRegistry.enableAll();
+            }
+        } catch (RuntimeException failure) {
+            try {
+                deactivate();
+            } catch (RuntimeException cleanupFailure) {
+                LifecycleCleanup.aggregate(failure, cleanupFailure);
+            }
+            throw failure;
+        }
     }
 
     /**
@@ -191,11 +447,20 @@ public final class Scope {
         if (feature != null) {
             requireFeature();
         }
+        startup.cancelActivation();
         if (!active) {
             return;
         }
         active = false;
-        LifecycleCleanup.run(moduleRegistry::disableAll, behaviorRegistry::disableAll);
+        LifecycleCleanup.run(() -> {
+            if (moduleRegistry != null) {
+                moduleRegistry.disableAll();
+            }
+        }, () -> {
+            if (behaviorRegistry != null) {
+                behaviorRegistry.disableAll();
+            }
+        });
     }
 
     /**
@@ -205,7 +470,34 @@ public final class Scope {
         if (feature != null) {
             requireFeature();
         }
-        LifecycleCleanup.run(this::deactivate, moduleRegistry::unregisterAll,
-          behaviorRegistry::unregisterAll, bindingRegistry::unregisterAll);
+        if (closed || cleaning) {
+            return;
+        }
+        cleaning = true;
+        try {
+            LifecycleCleanup.run(this::deactivate, () -> {
+                if (moduleRegistry != null) {
+                    moduleRegistry.unregisterAll();
+                }
+            }, () -> {
+                if (behaviorRegistry != null) {
+                    behaviorRegistry.unregisterAll();
+                }
+            }, this::cleanupChildren, () -> {
+                if (bindingRegistry != null) {
+                    bindingRegistry.unregisterAll();
+                }
+            }, () -> LifecycleCleanup.drain(cleanupActions));
+        } finally {
+            closed = true;
+            cleaning = false;
+            if (parent != null && parent.children != null) {
+                parent.children.remove(this);
+            }
+        }
+    }
+
+    private void cleanupChildren() {
+        ScopeHierarchy.cleanupChildren(children);
     }
 }

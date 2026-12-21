@@ -7,6 +7,7 @@ import me.bobulo.mine.pdam.feature.behavior.context.FeatureBehaviorDetachContext
 import me.bobulo.mine.pdam.feature.behavior.context.FeatureBehaviorDisableContext;
 import me.bobulo.mine.pdam.feature.behavior.context.FeatureBehaviorEnableContext;
 import me.bobulo.mine.pdam.scope.LifecycleCleanup;
+import me.bobulo.mine.pdam.scope.ComponentScopes;
 import me.bobulo.mine.pdam.scope.Scope;
 
 import java.util.*;
@@ -18,8 +19,7 @@ public final class BehaviorRegistry {
 
     private final Scope scope;
     private final List<FeatureBehavior> behaviors = new ArrayList<>();
-    private final Set<FeatureBehavior> attached = Collections.newSetFromMap(new IdentityHashMap<>());
-    private final Set<FeatureBehavior> enabled = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<FeatureBehavior, ComponentScopes> resources = new IdentityHashMap<>();
 
     /**
      * Creates a scope registry, e.g. new BehaviorRegistry(scope).
@@ -32,35 +32,42 @@ public final class BehaviorRegistry {
      * Attaches and, when active, enables an instance, e.g. registerBehavior(behavior).
      */
     public void registerBehavior(FeatureBehavior behavior) {
+        scope.requireRegistration();
         Feature feature = scope.requireFeature();
         Objects.requireNonNull(behavior, "Behavior");
-        if (contains(behavior) || feature.getLoadScope().getBehaviorRegistry().contains(behavior)
-          || (feature.getEnableScope() != null && feature.getEnableScope().getBehaviorRegistry().contains(behavior))) {
+        Scope root = scope;
+        while (root.getParent() != null) {
+            root = root.getParent();
+        }
+        if (root.containsBehavior(behavior) || feature.getLoadScope().containsBehavior(behavior)
+          || (feature.getEnableScope() != null && feature.getEnableScope().containsBehavior(behavior))) {
             throw new IllegalArgumentException("Behavior already registered: " + behavior);
         }
-        attached.add(behavior);
+        ComponentScopes owned = new ComponentScopes(scope);
+        resources.put(behavior, owned);
         boolean initialized = false;
         try {
-            behavior.onAttach(new FeatureBehaviorAttachContext(scope));
+            behavior.onAttach(new FeatureBehaviorAttachContext(owned.getAttachment()));
             initialized = true;
             behaviors.add(behavior);
+            owned.getAttachment().completeInitialization();
             if (scope.isActive()) {
                 enable(behavior);
             }
         } catch (RuntimeException failure) {
-            if (initialized && attached.contains(behavior)) {
-                try {
+            try {
+                if (initialized && resources.containsKey(behavior)) {
                     LifecycleCleanup.run(() -> disable(behavior),
-                      () -> behavior.onDetach(new FeatureBehaviorDetachContext(scope)));
-                } catch (RuntimeException cleanupFailure) {
-                    if (failure != cleanupFailure) {
-                        failure.addSuppressed(cleanupFailure);
-                    }
+                      () -> behavior.onDetach(new FeatureBehaviorDetachContext(owned.getAttachment())),
+                      owned.getAttachment()::cleanup);
+                } else {
+                    owned.getAttachment().cleanup();
                 }
+            } catch (RuntimeException cleanupFailure) {
+                LifecycleCleanup.aggregate(failure, cleanupFailure);
             }
             removeIdentity(behavior);
-            attached.remove(behavior);
-            enabled.remove(behavior);
+            resources.remove(behavior);
 
             throw failure;
         }
@@ -68,23 +75,29 @@ public final class BehaviorRegistry {
 
     /**
      * Removes one exact instance, e.g. unregisterBehavior(behavior).
+     * Keeps its identity reserved until all teardown callbacks and resources finish.
      */
     public void unregisterBehavior(FeatureBehavior behavior) {
         scope.requireFeature();
-        if (!attached.contains(behavior) || !removeIdentity(behavior)) {
+        if (!resources.containsKey(behavior) || !removeIdentity(behavior)) {
             throw new IllegalArgumentException("Behavior not registered: " + behavior);
         }
 
-        attached.remove(behavior);
-        LifecycleCleanup.run(() -> disable(behavior),
-          () -> behavior.onDetach(new FeatureBehaviorDetachContext(scope)));
+        ComponentScopes owned = resources.get(behavior);
+        try {
+            LifecycleCleanup.run(() -> owned.disable(activation -> behavior.disable(new FeatureBehaviorDisableContext(activation))),
+              () -> behavior.onDetach(new FeatureBehaviorDetachContext(owned.getAttachment())),
+              owned.getAttachment()::cleanup);
+        } finally {
+            resources.remove(behavior);
+        }
     }
 
     /**
      * Tests registration by identity, including an attachment currently in progress.
      */
     public boolean contains(FeatureBehavior behavior) {
-        return attached.contains(behavior);
+        return resources.containsKey(behavior);
     }
 
     private boolean removeIdentity(FeatureBehavior behavior) {
@@ -128,13 +141,14 @@ public final class BehaviorRegistry {
 
     /**
      * Activates attached instances once, e.g. when the owning scope activates.
+     * Stops when a lifecycle callback deactivates the owning scope.
      */
     public void enableAll() {
         if (!behaviors.isEmpty()) {
             scope.requireFeature();
         }
         int index = 0;
-        while (index < behaviors.size()) {
+        while (scope.isActive() && index < behaviors.size()) {
             FeatureBehavior behavior = behaviors.get(index);
             enable(behavior);
             if (index < behaviors.size() && behaviors.get(index) == behavior) {
@@ -144,14 +158,16 @@ public final class BehaviorRegistry {
     }
 
     private void enable(FeatureBehavior behavior) {
-        if (enabled.add(behavior)) {
-            behavior.enable(new FeatureBehaviorEnableContext(getActivationScope()));
+        ComponentScopes owned = resources.get(behavior);
+        if (owned != null) {
+            owned.enable(getActivationScope(), activation -> behavior.enable(new FeatureBehaviorEnableContext(activation)));
         }
     }
 
     private void disable(FeatureBehavior behavior) {
-        if (enabled.remove(behavior)) {
-            behavior.disable(new FeatureBehaviorDisableContext(getActivationScope()));
+        ComponentScopes owned = resources.get(behavior);
+        if (owned != null) {
+            owned.disable(activation -> behavior.disable(new FeatureBehaviorDisableContext(activation)));
         }
     }
 

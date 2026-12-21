@@ -20,6 +20,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -132,9 +133,10 @@ class AbstractFeatureLifecycleTest {
                 assertThrows(IllegalStateException.class, () -> service.registerFeature(feature)));
 
         assertFalse(service.isFeatureRegistered(feature.getId()));
-        assertEquals(1, feature.load.getClosures());
+        assertEquals(0, feature.load.getInitializations());
+        assertEquals(0, feature.load.getClosures());
         assertTrue(feature.getLoadScope().getBindings().isEmpty());
-        assertEquals(Arrays.asList("initialize", "init:load", "uninitialize", "close:load"), feature.calls);
+        assertEquals(Arrays.asList("initialize", "uninitialize"), feature.calls);
     }
 
     @Test
@@ -145,7 +147,9 @@ class AbstractFeatureLifecycleTest {
 
         assertSame(feature.enableFailure, assertThrows(IllegalStateException.class, feature::enable));
 
-        assertEquals(Arrays.asList("enable", "init:enable", "disable", "close:enable"), feature.calls);
+        assertEquals(Arrays.asList("enable", "disable"), feature.calls);
+        assertEquals(0, feature.activationBinding.getInitializations());
+        assertEquals(0, feature.activationBinding.getClosures());
         assertFalse(feature.isEnabled());
         assertNull(feature.getEnableScope());
         assertEquals(0, feature.load.getClosures());
@@ -164,7 +168,8 @@ class AbstractFeatureLifecycleTest {
 
         assertFalse(service.isFeatureRegistered(feature.getId()));
         assertEquals(1, feature.load.getClosures());
-        assertEquals(1, feature.activationBinding.getClosures());
+        assertEquals(0, feature.activationBinding.getInitializations());
+        assertEquals(0, feature.activationBinding.getClosures());
         assertTrue(feature.getLoadScope().getBehaviorRegistry().getBehaviors().isEmpty());
     }
 
@@ -181,6 +186,55 @@ class AbstractFeatureLifecycleTest {
         assertNull(feature.getEnableScope());
         assertEquals(1, feature.load.getClosures());
         assertEquals(1, feature.activationBinding.getClosures());
+    }
+
+    @Test
+    void failedDirectEnableEventAlsoReleasesTheActiveScopeAndAllowsRetry() {
+        service.registerFeature(feature);
+        RuntimeException failure = new IllegalStateException("enable event failed");
+        events.when(() -> EventUtils.callEvent(any(FeatureEnabledEvent.class))).thenThrow(failure);
+
+        assertSame(failure, assertThrows(IllegalStateException.class, feature::enable));
+
+        assertFalse(feature.isEnabled());
+        assertNull(feature.getEnableScope());
+        assertEquals(1, feature.activationBinding.getClosures());
+        assertEquals(0, feature.load.getClosures());
+        events.reset();
+        feature.enable();
+        assertTrue(feature.isEnabled());
+    }
+
+    @Test
+    void reinitializationRenewsTheLoadScopeAndRejectsTheOldContext() {
+        service.registerFeature(feature);
+        Scope previous = feature.getLoadScope();
+        service.unregisterFeature(feature.getId());
+
+        service.registerFeature(feature);
+
+        assertNotSame(previous, feature.getLoadScope());
+        assertTrue(previous.isClosed());
+        RecordingBinding late = new RecordingBinding("late", new ArrayList<>());
+        assertThrows(IllegalStateException.class, () -> previous.registerBinding(late));
+        assertEquals(0, late.getInitializations());
+    }
+
+    @Test
+    void enableEventMayDisableTheFeatureBeforeThrowingWithoutRepeatingCleanup() {
+        service.registerFeature(feature);
+        RuntimeException failure = new IllegalStateException("event failed after disable");
+        events.when(() -> EventUtils.callEvent(any(FeatureEnabledEvent.class))).thenAnswer(invocation -> {
+            feature.disable();
+            throw failure;
+        });
+
+        assertSame(failure, assertThrows(IllegalStateException.class, feature::enable));
+
+        assertEquals(1, Collections.frequency(feature.calls, "disable"));
+        assertEquals(1, feature.activationBinding.getClosures());
+        assertFalse(feature.isEnabled());
+        assertNull(feature.getEnableScope());
     }
 
     @Test

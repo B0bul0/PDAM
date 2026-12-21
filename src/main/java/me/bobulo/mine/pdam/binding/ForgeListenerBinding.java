@@ -46,8 +46,8 @@ public final class ForgeListenerBinding implements Binding<Object> {
         if (registered) {
             throw new IllegalStateException("Listener already registered: " + listener);
         }
-        eventBus.register(listener);
         registered = true;
+        eventBus.register(listener);
     }
 
     @Override

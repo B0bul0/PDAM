@@ -51,11 +51,14 @@ import net.minecraftforge.fml.common.Loader;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.mockito.InOrder;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
-import org.mockito.InOrder;
 
+import java.io.IOException;
 import java.lang.reflect.Modifier;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -66,28 +69,28 @@ import static org.mockito.Mockito.*;
 
 class ConcreteFeaturesTest {
     private static final FeatureCase[] FEATURES = {
-            new FeatureCase(SoundDebugFeature.class, "sound_debug", true, 2),
-            new FeatureCase(NBTTooltipFeature.class, "nbt_tooltip", true, 1),
-            new FeatureCase(ShowInvisibleEntitiesFeature.class, "show_invisible_entities", true, 0),
-            new FeatureCase(EntityInfoOverlayFeature.class, "entity_info_overlay", true, 1),
-            new FeatureCase(SkinExtractionFeature.class, "skin_extraction", false, 3),
-            new FeatureCase(PacketMonitorFeature.class, "packet_monitor", true, 2),
-            new FeatureCase(ScoreboardInspectorFeature.class, "scoreboard_inspector", true, 1),
-            new FeatureCase(ServerInfoFeature.class, "server_info", true, 1),
-            new FeatureCase(FlyBoosterFeature.class, "fly_booster", false, 1),
-            new FeatureCase(MessagingUtilitiesFeature.class, "messaging_utilities", true, 2),
-            new FeatureCase(SignEditorFeature.class, "sign_editor", true, 1),
-            new FeatureCase(DesignToolsFeature.class, "design_tools", true, 8),
-            new FeatureCase(InventorySlotInspectorFeature.class, "inventory_slot_inspector", true, 0),
-            new FeatureCase(ExpandedCreativeInventoryFeature.class, "expanded_creative_inventory", true, 0),
-            new FeatureCase(PlayerUtilitiesFeature.class, "player_utilities", true, 1),
-            new FeatureCase(ItemNameDebugFeature.class, "item_name_debug", true, 1),
-            new FeatureCase(WorldTimeFeature.class, "world_time", false, 0),
-            new FeatureCase(BungeeBypassFeature.class, "bungee_bypass", false, 0),
-            new FeatureCase(SignFinderFeature.class, "sign_finder", true, 2),
-            new FeatureCase(HitBoxesFeature.class, "hitboxes", false, 1),
-            new FeatureCase(ChunkViewerFeature.class, "chunk_viewer", false, 1),
-            new FeatureCase(UpdateFeature.class, "update", true, 1)
+      new FeatureCase(SoundDebugFeature.class, "sound_debug", true, 2),
+      new FeatureCase(NBTTooltipFeature.class, "nbt_tooltip", true, 1),
+      new FeatureCase(ShowInvisibleEntitiesFeature.class, "show_invisible_entities", true, 0),
+      new FeatureCase(EntityInfoOverlayFeature.class, "entity_info_overlay", true, 1),
+      new FeatureCase(SkinExtractionFeature.class, "skin_extraction", false, 3),
+      new FeatureCase(PacketMonitorFeature.class, "packet_monitor", true, 2),
+      new FeatureCase(ScoreboardInspectorFeature.class, "scoreboard_inspector", true, 1),
+      new FeatureCase(ServerInfoFeature.class, "server_info", true, 1),
+      new FeatureCase(FlyBoosterFeature.class, "fly_booster", false, 1),
+      new FeatureCase(MessagingUtilitiesFeature.class, "messaging_utilities", true, 2),
+      new FeatureCase(SignEditorFeature.class, "sign_editor", true, 1),
+      new FeatureCase(DesignToolsFeature.class, "design_tools", true, 8),
+      new FeatureCase(InventorySlotInspectorFeature.class, "inventory_slot_inspector", true, 0),
+      new FeatureCase(ExpandedCreativeInventoryFeature.class, "expanded_creative_inventory", true, 0),
+      new FeatureCase(PlayerUtilitiesFeature.class, "player_utilities", true, 1),
+      new FeatureCase(ItemNameDebugFeature.class, "item_name_debug", true, 1),
+      new FeatureCase(WorldTimeFeature.class, "world_time", false, 0),
+      new FeatureCase(BungeeBypassFeature.class, "bungee_bypass", false, 0),
+      new FeatureCase(SignFinderFeature.class, "sign_finder", true, 2),
+      new FeatureCase(HitBoxesFeature.class, "hitboxes", false, 1),
+      new FeatureCase(ChunkViewerFeature.class, "chunk_viewer", false, 1),
+      new FeatureCase(UpdateFeature.class, "update", true, 1)
     };
 
     @TestFactory
@@ -123,42 +126,6 @@ class ConcreteFeaturesTest {
             feature.enable();
 
             assertSame(window, feature.getEnableScope().get(ToolbarItemWindow.class));
-            game.service.unregisterAll();
-        }
-    }
-
-    @Test
-    void invisibleEntityFlagFollowsTheConcreteFeatureLifecycle() {
-        try (GameSimulation game = new GameSimulation()) {
-            game.start();
-            ShowInvisibleEntitiesFeature feature = new ShowInvisibleEntitiesFeature();
-            game.service.registerFeature(feature);
-            assertTrue(ShowInvisibleEntitiesFeature.showInvisibleEntities);
-
-            feature.disable();
-            assertFalse(ShowInvisibleEntitiesFeature.showInvisibleEntities);
-            feature.enable();
-            assertTrue(ShowInvisibleEntitiesFeature.showInvisibleEntities);
-            game.service.unregisterAll();
-            assertFalse(ShowInvisibleEntitiesFeature.showInvisibleEntities);
-        }
-    }
-
-    @Test
-    void soundListenerIsRemovedBeforeItsHistoryIsCleared() {
-        try (GameSimulation game = new GameSimulation()) {
-            game.start();
-            SoundDebugFeature feature = new SoundDebugFeature();
-            game.service.registerFeature(feature);
-            ForgeListenerBinding listener = game.listeners.constructed().get(0);
-            LogHistory<?> history = (LogHistory<?>) game.histories.constructed().get(0);
-
-            feature.disable();
-
-            InOrder cleanup = inOrder(listener, history);
-            cleanup.verify(listener).close();
-            cleanup.verify(history).clear();
-            assertNull(feature.getSoundHistory());
             game.service.unregisterAll();
         }
     }
@@ -226,6 +193,41 @@ class ConcreteFeaturesTest {
         }
     }
 
+    /**
+     * Reproduces JVM startup without depending on other tests' changes to the static flag.
+     */
+    private static final class InvisibleEntitiesClassLoader extends URLClassLoader {
+        private static final String FEATURE_CLASS = ShowInvisibleEntitiesFeature.class.getName();
+
+        private InvisibleEntitiesClassLoader() {
+            super(new URL[]{ShowInvisibleEntitiesFeature.class.getProtectionDomain().getCodeSource().getLocation()},
+              ShowInvisibleEntitiesFeature.class.getClassLoader());
+        }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            if (!FEATURE_CLASS.equals(name)) {
+                return super.loadClass(name, resolve);
+            }
+            Class<?> type = findLoadedClass(name);
+            if (type == null) {
+                type = findClass(name);
+            }
+            if (resolve) {
+                resolveClass(type);
+            }
+            return type;
+        }
+
+        private AbstractFeature newFeature() throws ReflectiveOperationException {
+            return loadClass(FEATURE_CLASS).asSubclass(AbstractFeature.class).getConstructor().newInstance();
+        }
+
+        private boolean isEffectEnabled() throws ReflectiveOperationException {
+            return loadClass(FEATURE_CLASS).getField("showInvisibleEntities").getBoolean(null);
+        }
+    }
+
     private static final class FeatureCase {
         private final Class<? extends AbstractFeature> type;
         private final String id;
@@ -240,7 +242,9 @@ class ConcreteFeaturesTest {
         }
     }
 
-    /** Keeps game windows, rendering services and update network requests outside lifecycle tests. */
+    /**
+     * Keeps game windows, rendering services and update network requests outside lifecycle tests.
+     */
     private static final class GameSimulation implements AutoCloseable {
         private final FeatureService service = new FeatureService();
         private final List<AutoCloseable> resources = new ArrayList<>();
@@ -265,10 +269,10 @@ class ConcreteFeaturesTest {
             when(loader.getIndexedModList()).thenReturn(Collections.emptyMap());
 
             listeners = mockConstruction(ForgeListenerBinding.class,
-                    (binding, context) -> when(binding.get()).thenReturn(context.arguments().get(0)));
+              (binding, context) -> when(binding.get()).thenReturn(context.arguments().get(0)));
             resources.add(listeners);
             resources.add(mockConstruction(ImGuiListenerBinding.class,
-                    (binding, context) -> when(binding.get()).thenReturn(context.arguments().get(0))));
+              (binding, context) -> when(binding.get()).thenReturn(context.arguments().get(0))));
             histories = mockConstruction(LogHistory.class);
             resources.add(histories);
             stubConstruction(UpdateChecker.class);

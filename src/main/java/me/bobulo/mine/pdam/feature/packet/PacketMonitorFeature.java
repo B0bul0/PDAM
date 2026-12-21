@@ -5,7 +5,6 @@ import me.bobulo.mine.pdam.binding.ForgeListenerBinding;
 import me.bobulo.mine.pdam.binding.ImGuiListenerBinding;
 import me.bobulo.mine.pdam.feature.AbstractFeature;
 import me.bobulo.mine.pdam.feature.behavior.EnabledFeatureBehavior;
-import me.bobulo.mine.pdam.feature.context.FeatureDisableContext;
 import me.bobulo.mine.pdam.feature.context.FeatureEnableContext;
 import me.bobulo.mine.pdam.feature.context.FeatureInitializeContext;
 import me.bobulo.mine.pdam.feature.imgui.ToolbarMenuImGuiRender;
@@ -28,8 +27,6 @@ public final class PacketMonitorFeature extends AbstractFeature {
     private PacketRateTracker rateTrackerClient;
 
     private PacketLogWindow logWindow;
-    private ForgeListenerBinding listenerBinding;
-    private ImGuiListenerBinding windowBinding;
 
     public PacketMonitorFeature() {
         super(FEATURE_ID);
@@ -49,25 +46,9 @@ public final class PacketMonitorFeature extends AbstractFeature {
 
     @Override
     protected void onEnable(@NotNull FeatureEnableContext context) {
-        listenerBinding = new ForgeListenerBinding(new PacketDataInterceptor(this));
-        windowBinding = new ImGuiListenerBinding(logWindow);
-        context.getScope().registerBindings(listenerBinding, windowBinding);
-    }
-
-    @Override
-    protected void onDisable(@NotNull FeatureDisableContext context) {
-        try {
-            if (context.getScope().getBindings().contains(listenerBinding)) {
-                context.getScope().unregisterBinding(listenerBinding);
-            }
-            if (context.getScope().getBindings().contains(windowBinding)) {
-                context.getScope().unregisterBinding(windowBinding);
-            }
-        } finally {
-            listenerBinding = null;
-            windowBinding = null;
-            packetEntries.clear();
-        }
+        context.onCleanup(packetEntries::clear);
+        context.getScope().registerBinding(new ForgeListenerBinding(new PacketDataInterceptor(this)));
+        context.getScope().registerBinding(new ImGuiListenerBinding(logWindow));
     }
 
     public void addPacketEntry(@NotNull PacketLogEntry packetLogEntry) {
