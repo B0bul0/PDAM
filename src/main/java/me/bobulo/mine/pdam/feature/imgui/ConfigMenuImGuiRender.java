@@ -1,11 +1,16 @@
 package me.bobulo.mine.pdam.feature.imgui;
 
+import me.bobulo.mine.pdam.config.preference.Preference;
+import me.bobulo.mine.pdam.feature.Feature;
+import me.bobulo.mine.pdam.feature.PreferenceSearch;
 import me.bobulo.mine.pdam.feature.behavior.AbstractFeatureBehavior;
 import me.bobulo.mine.pdam.feature.behavior.EnabledFeatureBehavior;
+import me.bobulo.mine.pdam.feature.behavior.FeaturePreferences;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.util.List;
+import java.util.Map;
 
 import static imgui.ImGui.*;
 
@@ -15,8 +20,10 @@ import static imgui.ImGui.*;
 public final class ConfigMenuImGuiRender extends AbstractFeatureBehavior implements MenuImGuiRender {
 
     private static final Logger log = LogManager.getLogger(ConfigMenuImGuiRender.class);
+    private static final PreferenceSearch ALL_PREFERENCES = new PreferenceSearch("", null);
 
     private final boolean includeEnableToggle;
+    private final FeaturePreferencesImGui preferenceEditor = new FeaturePreferencesImGui();
 
     public ConfigMenuImGuiRender() {
         this.includeEnableToggle = false;
@@ -28,41 +35,46 @@ public final class ConfigMenuImGuiRender extends AbstractFeatureBehavior impleme
 
     @Override
     public void draw() {
-        List<FeatureConfigImGuiRender> configs = getFeature().getBehaviors(FeatureConfigImGuiRender.class);
-        if (!includeEnableToggle && configs.isEmpty()) {
-            return; // Nothing to render
+        Feature feature = getFeature();
+        List<FeatureConfigImGuiRender> panels = feature.getBehaviors(FeatureConfigImGuiRender.class);
+        Map<FeaturePreferences, List<Preference<?>>> groups = ALL_PREFERENCES.find(feature);
+        boolean hasToggle = includeEnableToggle && feature.hasBehavior(EnabledFeatureBehavior.class);
+        if (!hasToggle && panels.isEmpty() && groups.isEmpty()) {
+            return;
         }
 
-        if (beginMenu(getFeature().getName())) {
-
-            if (includeEnableToggle) {
-                // Enabled toggle
-                if (getFeature().hasBehavior(EnabledFeatureBehavior.class)) {
-                    if (checkbox("Enabled", getFeature().isEnabled())) {
-                        try {
-                            getFeature().toggleEnabled();
-                        } catch (Exception exception) {
-                            log.error("Failed to toggle feature {}.", getFeature().getName(), exception);
-                        }
-                    }
-
-                    separator();
+        if (beginMenu(feature.getName())) {
+            try {
+                if (hasToggle) {
+                    drawToggle(feature);
                 }
+                preferenceEditor.draw(groups, false);
+                drawPanels(feature, panels);
+            } finally {
+                endMenu();
             }
+        }
+    }
 
-            if (includeEnableToggle && !getFeature().isEnabled()) {
-                beginDisabled();
+    private void drawToggle(Feature feature) {
+        if (checkbox("Enabled", feature.isEnabled())) {
+            try {
+                feature.toggleEnabled();
+            } catch (RuntimeException exception) {
+                log.error("Failed to toggle feature {}.", feature.getId(), exception);
             }
+        }
+        separator();
+    }
 
-            for (FeatureConfigImGuiRender config : configs) {
-                config.draw();
+    private void drawPanels(Feature feature, List<FeatureConfigImGuiRender> panels) {
+        beginDisabled(includeEnableToggle && !feature.isEnabled());
+        try {
+            for (FeatureConfigImGuiRender panel : panels) {
+                panel.draw();
             }
-
-            if (includeEnableToggle && !getFeature().isEnabled()) {
-                endDisabled();
-            }
-
-            endMenu();
+        } finally {
+            endDisabled();
         }
     }
 

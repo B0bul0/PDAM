@@ -20,9 +20,13 @@ public final class ConfigProperty<V> implements ConfigValue<V> {
         return new ConfigProperty<>(key, valueType, () -> null, PDAM.getConfigService().getMainConfig(), null);
     }
 
-    @SuppressWarnings("unchecked")
     public static <V> ConfigProperty<V> of(@NotNull String key, @NotNull V defaultValue) {
-        return new ConfigProperty<>(key, (Class<V>) defaultValue.getClass(), () -> defaultValue, PDAM.getConfigService().getMainConfig(), null);
+        return of(key, defaultValue, PDAM.getConfigService().getMainConfig());
+    }
+
+    @SuppressWarnings("unchecked")
+    public static <V> ConfigProperty<V> of(@NotNull String key, @NotNull V defaultValue, @NotNull Config config) {
+        return new ConfigProperty<>(key, (Class<V>) defaultValue.getClass(), () -> defaultValue, config, null);
     }
 
     public static ConfigProperty<String> ofString(@NotNull String key) {

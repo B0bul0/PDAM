@@ -10,6 +10,10 @@ public final class LocaleUtils {
     private LocaleUtils() {
     }
 
+    public static String featurePreferencesPrefix(String featureId) {
+        return "pdam.feature." + featureId + ".preferences.";
+    }
+
     public static void sendMessage(String translationKey, Object... args) {
         EntityPlayer player = Minecraft.getMinecraft().thePlayer;
         if (player != null) {

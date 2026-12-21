@@ -38,6 +38,10 @@ pdam.feature.design_tools.description=Creative Item Builder, Character Map, Holo
 
 pdam.feature.inventory_slot_inspector.name=Inventory Slot Inspector
 pdam.feature.inventory_slot_inspector.description=Overlays index numbers on inventory slots.
+pdam.feature.inventory_slot_inspector.preferences.text_color=Text Color
+pdam.feature.inventory_slot_inspector.preferences.overlay_priority=Overlay Priority
+pdam.feature.inventory_slot_inspector.preferences.background=Background
+pdam.feature.inventory_slot_inspector.preferences.foreground=Foreground
 
 pdam.feature.expanded_creative_inventory.name=Expanded Creative Inventory
 pdam.feature.expanded_creative_inventory.description=Adds additional items and blocks to the creative building tabs.
@@ -47,12 +51,25 @@ pdam.feature.player_utilities.description=Adds some utilities, such as a player 
 
 pdam.feature.sign_editor.name=Sign Editor
 pdam.feature.sign_editor.description=New GUI for writing on signs.
+pdam.feature.sign_editor.preferences.override_gui=Override Sign Gui
+pdam.feature.sign_editor.preferences.override_gui.description=Replace the default sign editing screen with a custom one.
+pdam.feature.sign_editor.preferences.viewer=Enable Sign Viewer
+pdam.feature.sign_editor.preferences.viewer.description=View raw sign text when right-clicking while sneaking.
 
 pdam.feature.item_name_debug.name=Item Name Debug
 pdam.feature.item_name_debug.description=Displays the mapped names of items in tooltips.
+pdam.feature.item_name_debug.preferences.option.vanilla=Vanilla
+pdam.feature.item_name_debug.preferences.option.item_id=Item ID
+pdam.feature.item_name_debug.preferences.option.localized_name=Localized Name
+pdam.feature.item_name_debug.preferences.option.bukkit_1_8=Bukkit 1.8
+pdam.feature.item_name_debug.preferences.mapper=Item Name Mapper
+pdam.feature.item_name_debug.preferences.override=Override Item Name
+pdam.feature.item_name_debug.preferences.override.description=Override item names in tooltips with mapped names.
 
 pdam.feature.world_time.name=World Time
 pdam.feature.world_time.description=Changes the time of day in the world.
+pdam.feature.world_time.preferences.time=World Time
+pdam.feature.world_time.preferences.time.description=Set the time of day in the Minecraft world.
 
 pdam.feature.bungee_bypass.name=BungeeCord Bypass
 pdam.feature.bungee_bypass.description=Allows bypassing BungeeCord restrictions.
@@ -62,12 +79,43 @@ pdam.feature.sign_finder.description=Finds and highlights signs in the world.
 
 pdam.feature.hitboxes.name=Hitbox Visualizer
 pdam.feature.hitboxes.description=Visualizes entity hitboxes for easier debugging.
+pdam.feature.hitboxes.preferences.player=Player
+pdam.feature.hitboxes.preferences.show_entity=Show %1$s
+pdam.feature.hitboxes.preferences.entity_color=%1$s Color
+pdam.feature.hitboxes.preferences.color=Color
+pdam.feature.hitboxes.preferences.only_target=Only Target
+pdam.feature.hitboxes.preferences.only_target.description=Only render hitboxes for the current target.
+pdam.feature.hitboxes.preferences.show_invisible=Show Invisible Entities
+pdam.feature.hitboxes.preferences.show_invisible.description=Show hitboxes for invisible entities.
+pdam.feature.hitboxes.preferences.show_expanded=Show Expanded
+pdam.feature.hitboxes.preferences.show_expanded.description=Show the bounding box and attack bounding box for living entities.
+pdam.feature.hitboxes.preferences.enable_entity_types=Enable Entity Types
+pdam.feature.hitboxes.preferences.enable_entity_types.description=Enable per-entity hitbox settings.
+pdam.feature.hitboxes.preferences.entity_types=Entity Types
 
 pdam.feature.chunk_viewer.name=Chunk Viewer
 pdam.feature.chunk_viewer.description=Visualizes chunk boundaries for easier debugging.
+pdam.feature.chunk_viewer.preferences.line_width=Line Thickness
+pdam.feature.chunk_viewer.preferences.current_chunk=Current Chunk
+pdam.feature.chunk_viewer.preferences.show_current_chunk=Show Current Chunk
+pdam.feature.chunk_viewer.preferences.current_chunk_color=Current Chunk Color
+pdam.feature.chunk_viewer.preferences.highlight_group=Current Section Highlight
+pdam.feature.chunk_viewer.preferences.highlight_section=Highlight Current Section
+pdam.feature.chunk_viewer.preferences.highlight_section.description=Highlight the current chunk section even through walls.
+pdam.feature.chunk_viewer.preferences.highlight_color=Highlight Color
+pdam.feature.chunk_viewer.preferences.surrounding_group=Surrounding Chunks
+pdam.feature.chunk_viewer.preferences.show_surrounding=Show Surrounding Chunks
+pdam.feature.chunk_viewer.preferences.surrounding_radius=Surrounding Radius
+pdam.feature.chunk_viewer.preferences.surrounding_color=Surrounding Color
+pdam.feature.chunk_viewer.preferences.sections=Sections
+pdam.feature.chunk_viewer.preferences.show_sections=Show Sections
+pdam.feature.chunk_viewer.preferences.vertical_sections=Vertical Sections
+pdam.feature.chunk_viewer.preferences.section_color=Section Color
 
 pdam.feature.update.name=Update Checker
 pdam.feature.update.description=Checks for updates to the mod.
+pdam.feature.update.preferences.chat_warning=Enable Chat Warning
+pdam.feature.update.preferences.chat_warning.description=Show a warning in chat when an update is available.
 
 # Entity Info
 pdam.entity.info_title=Entity Info

@@ -10,7 +10,6 @@ import java.net.URI;
 
 import static imgui.ImGui.*;
 import static me.bobulo.mine.pdam.imgui.util.ImGuiHelper.disableIf;
-import static me.bobulo.mine.pdam.imgui.util.ImGuiHelper.tooltip;
 
 public final class UpdateConfigImGuiRender extends AbstractFeatureBehavior implements FeatureConfigImGuiRender {
 
@@ -29,11 +28,6 @@ public final class UpdateConfigImGuiRender extends AbstractFeatureBehavior imple
             text("Update checker is not initialized.");
             return;
         }
-
-        if (checkbox("Enable Chat Warning", UpdateFeature.CHAT_WARNING.get())) {
-            UpdateFeature.CHAT_WARNING.set(!UpdateFeature.CHAT_WARNING.get());
-        }
-        tooltip("Show a warning in chat when an update is available.");
 
         separatorText("Update Status");
 
