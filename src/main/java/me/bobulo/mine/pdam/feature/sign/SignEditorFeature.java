@@ -25,13 +25,13 @@ public final class SignEditorFeature extends AbstractFeature {
      * If true, overrides the default sign GUI with a custom one.
      */
     public static final Preference<Boolean> OVERRIDE_SIGN_GUI = Preference.of(FEATURE_ID + ".override_gui",
-      PREFERENCE_KEY_PREFIX + "override_gui", PREFERENCE_KEY_PREFIX + "override_gui.description", PreferenceType.TOGGLE, true);
+      PREFERENCE_KEY_PREFIX + "override_gui", PreferenceType.TOGGLE, true);
 
     /**
      * If true, enables the sign viewer GUI when right-clicking a sign while sneaking.
      */
     public static final Preference<Boolean> VIEW_GUI = Preference.of(FEATURE_ID + ".view_gui",
-      PREFERENCE_KEY_PREFIX + "viewer", PREFERENCE_KEY_PREFIX + "viewer.description", PreferenceType.TOGGLE, true);
+      PREFERENCE_KEY_PREFIX + "viewer", PreferenceType.TOGGLE, true);
 
     public static boolean isFeatureEnabled() {
         return PDAM.getFeatureService().isFeatureEnabled(FEATURE_ID);

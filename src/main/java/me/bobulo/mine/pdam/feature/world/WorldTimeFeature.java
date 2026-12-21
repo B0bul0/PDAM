@@ -18,8 +18,7 @@ public final class WorldTimeFeature extends AbstractFeature {
     public static final String FEATURE_ID = "world_time";
     private static final String PREFERENCE_KEY_PREFIX = featurePreferencesPrefix(FEATURE_ID);
 
-    public static final Preference<Integer> WORLD_TIME = Preference.of(FEATURE_ID + ".world_time", PREFERENCE_KEY_PREFIX + "time",
-      PREFERENCE_KEY_PREFIX + "time.description", PreferenceType.range(0, 24000), 0)
+    public static final Preference<Integer> WORLD_TIME = Preference.of(FEATURE_ID + ".world_time", PREFERENCE_KEY_PREFIX + "time", PreferenceType.range(0, 24000), 0)
       .onEffectiveChange(WorldTimeFeature::updateTime);
 
     public static boolean isFeatureEnabled() {

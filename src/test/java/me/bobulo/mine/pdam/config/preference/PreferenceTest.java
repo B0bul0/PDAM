@@ -50,7 +50,7 @@ class PreferenceTest {
         Config config = new InMemoryConfig();
         Preference<Boolean> viewer = signViewer(config);
         Preference<Integer> radius = new Preference<>("chunk_viewer.surrounding.radius",
-          featurePreferencesPrefix("chunk_viewer") + "surrounding_radius", "", PreferenceType.integer(0), 1, config);
+          featurePreferencesPrefix("chunk_viewer") + "surrounding_radius", PreferenceType.integer(0), 1, config);
         viewer.set(false);
         radius.set(4);
 
@@ -75,7 +75,7 @@ class PreferenceTest {
     }
 
     private static Preference<Boolean> signViewer(Config config) {
-        return new Preference<>(KEY, featurePreferencesPrefix("sign_editor") + "viewer", "", PreferenceType.TOGGLE, true, config);
+        return new Preference<>(KEY, featurePreferencesPrefix("sign_editor") + "viewer", PreferenceType.TOGGLE, true, config);
     }
 
     private static GsonFileConfig load(Path file) {

@@ -9,6 +9,7 @@ import me.bobulo.mine.pdam.config.ConfigValue;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static me.bobulo.mine.pdam.util.LocaleUtils.translateToLocal;
@@ -21,8 +22,8 @@ public final class Preference<T> implements ConfigValue<T> {
     private static final String DEFAULT_MODE_PREFIX = "preference_defaults.";
 
     @Getter private final String key;
-    private final Supplier<String> label;
-    private final String descriptionKey;
+    private final String labelKey;
+    private final Function<String, String> translate;
     @Getter private final PreferenceType<T> type;
     private final T defaultValue;
     private final ConfigValue<T> savedValue;
@@ -31,35 +32,32 @@ public final class Preference<T> implements ConfigValue<T> {
     private final Consumer<T> onChange;
 
     public static <T> Preference<T> of(String key, String labelKey, PreferenceType<T> type, T defaultValue) {
-        return of(key, labelKey, "", type, defaultValue);
-    }
-
-    public static <T> Preference<T> of(String key, String labelKey, String descriptionKey, PreferenceType<T> type, T defaultValue) {
         Config config = PDAM.getConfigService().getMainConfig();
-        return new Preference<>(key, labelKey, descriptionKey, type, defaultValue, config);
+        return new Preference<>(key, labelKey, type, defaultValue, config);
     }
 
     public static <T> Preference<T> of(String key, String labelKey, Supplier<String> labelArgument,
                                        PreferenceType<T> type, T defaultValue) {
         Config config = PDAM.getConfigService().getMainConfig();
-        return new Preference<>(key, () -> translateToLocal(labelKey, labelArgument.get()), "", type, defaultValue, config);
+        return new Preference<>(key, labelKey, translationKey -> translateToLocal(translationKey, labelArgument.get()),
+          type, defaultValue, config);
     }
 
-    public Preference(String key, String labelKey, String descriptionKey, PreferenceType<T> type, T defaultValue, Config config) {
-        this(key, () -> translateToLocal(labelKey), descriptionKey, type, defaultValue, config);
+    public Preference(String key, String labelKey, PreferenceType<T> type, T defaultValue, Config config) {
+        this(key, labelKey, translationKey -> translateToLocal(translationKey), type, defaultValue, config);
     }
 
-    private Preference(String key, Supplier<String> label, String descriptionKey, PreferenceType<T> type, T defaultValue, Config config) {
-        this(key, label, descriptionKey, type, defaultValue, ConfigProperty.of(key, defaultValue, config),
+    private Preference(String key, String labelKey, Function<String, String> translate, PreferenceType<T> type, T defaultValue, Config config) {
+        this(key, labelKey, translate, type, defaultValue, ConfigProperty.of(key, defaultValue, config),
           ConfigProperty.of(DEFAULT_MODE_PREFIX + key, false, config), () -> true, value -> {});
     }
 
-    private Preference(String key, Supplier<String> label, String descriptionKey, PreferenceType<T> type, T defaultValue,
+    private Preference(String key, String labelKey, Function<String, String> translate, PreferenceType<T> type, T defaultValue,
                        ConfigValue<T> savedValue, ConfigValue<Boolean> defaultMode,
                        BooleanSupplier editable, Consumer<T> onChange) {
         this.key = key;
-        this.label = label;
-        this.descriptionKey = descriptionKey;
+        this.labelKey = labelKey;
+        this.translate = translate;
         this.type = type;
         this.defaultValue = defaultValue;
         this.savedValue = savedValue;
@@ -69,19 +67,21 @@ public final class Preference<T> implements ConfigValue<T> {
     }
 
     public String getLabel() {
-        return label.get();
+        return translate.apply(labelKey);
     }
 
     public String getDescription() {
-        return descriptionKey.isEmpty() ? "" : translateToLocal(descriptionKey);
+        String descriptionKey = labelKey + ".description";
+        String description = translate.apply(descriptionKey);
+        return descriptionKey.equals(description) ? "" : description;
     }
 
     public Preference<T> editableWhen(BooleanSupplier condition) {
-        return new Preference<>(key, label, descriptionKey, type, defaultValue, savedValue, defaultMode, condition, onChange);
+        return new Preference<>(key, labelKey, translate, type, defaultValue, savedValue, defaultMode, condition, onChange);
     }
 
     public Preference<T> onEffectiveChange(Consumer<T> callback) {
-        return new Preference<>(key, label, descriptionKey, type, defaultValue, savedValue, defaultMode, editable, callback);
+        return new Preference<>(key, labelKey, translate, type, defaultValue, savedValue, defaultMode, editable, callback);
     }
 
     public boolean isEditable() {

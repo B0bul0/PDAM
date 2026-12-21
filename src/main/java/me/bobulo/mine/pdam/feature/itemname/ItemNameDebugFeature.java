@@ -32,7 +32,7 @@ public final class ItemNameDebugFeature extends AbstractFeature {
      * If false, the mapped name will be added below the original name.
      */
     public static final Preference<Boolean> OVERRIDE_ITEM_NAME = Preference.of(FEATURE_ID + ".override_name",
-      PREFERENCE_KEY_PREFIX + "override", PREFERENCE_KEY_PREFIX + "override.description", PreferenceType.TOGGLE, true);
+      PREFERENCE_KEY_PREFIX + "override", PreferenceType.TOGGLE, true);
 
     /**
      * Retrieves the ItemMapper instance based on the current configuration.

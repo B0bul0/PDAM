@@ -35,7 +35,7 @@ public final class ChunkViewerFeature extends AbstractFeature {
 
     // Highlighting
     public static final Preference<Boolean> HIGHLIGHT_CURRENT_SECTION = Preference.of(FEATURE_ID + ".highlight.current_section",
-      PREFERENCE_KEY_PREFIX + "highlight_section", PREFERENCE_KEY_PREFIX + "highlight_section.description", PreferenceType.TOGGLE, true);
+      PREFERENCE_KEY_PREFIX + "highlight_section", PreferenceType.TOGGLE, true);
     public static final Preference<Integer> HIGHLIGHT_COLOR = Preference.of(FEATURE_ID + ".highlight.color",
       PREFERENCE_KEY_PREFIX + "highlight_color", PreferenceType.COLOR, Color.BLUE.getRGB());
 

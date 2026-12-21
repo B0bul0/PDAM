@@ -37,7 +37,7 @@ class PreferenceSearchTest {
         threads.when(ThreadUtils::isMainThread).thenReturn(true);
         events = mockStatic(EventUtils.class);
         translations = mockStatic(I18n.class);
-        translations.when(() -> I18n.format(anyString())).thenReturn("");
+        translations.when(() -> I18n.format(anyString())).thenAnswer(call -> call.getArgument(0));
         translations.when(() -> I18n.format(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
         translations.when(() -> I18n.format(VIEWER_LABEL)).thenReturn("Ativar visualizador de placas");
         translations.when(() -> I18n.format(VIEWER_DESCRIPTION)).thenReturn("Exibe o texto bruto da placa");
@@ -53,10 +53,10 @@ class PreferenceSearchTest {
 
     @Test
     void ca01FindsAnIndividualOptionByTranslatedMetadataAndFeature() {
-        Preference<Boolean> viewer = toggle("sign_editor.view_gui", VIEWER_LABEL, VIEWER_DESCRIPTION);
-        Preference<Boolean> editor = toggle("sign_editor.override_gui", EDITOR_LABEL, "");
+        Preference<Boolean> viewer = toggle("sign_editor.view_gui", VIEWER_LABEL);
+        Preference<Boolean> editor = toggle("sign_editor.override_gui", EDITOR_LABEL);
         FeaturePreferences signs = new FeaturePreferences(viewer, editor);
-        FeaturePreferences other = new FeaturePreferences(toggle("other.viewer", VIEWER_LABEL, ""));
+        FeaturePreferences other = new FeaturePreferences(toggle("other.viewer", VIEWER_LABEL));
         TestFeature signFeature = featureWith("sign_editor", signs);
         TestFeature otherFeature = featureWith("other", other);
         PreferenceSearch search = new PreferenceSearch("VISUALIZADOR", "sign_editor");
@@ -64,11 +64,12 @@ class PreferenceSearchTest {
         assertEquals(Map.of(signs, List.of(viewer)), search.find(signFeature));
         assertTrue(search.find(otherFeature).isEmpty());
         assertEquals(Map.of(signs, List.of(viewer)), new PreferenceSearch("bruto view_gui", null).find(signFeature));
+        assertEquals("", editor.getDescription());
     }
 
     @Test
     void ca04FilteredWindowAndUnfilteredMenuShareTheSamePreference() {
-        Preference<Boolean> viewer = toggle("sign_editor.view_gui", VIEWER_LABEL, "");
+        Preference<Boolean> viewer = toggle("sign_editor.view_gui", VIEWER_LABEL);
         FeaturePreferences signs = new FeaturePreferences(viewer);
         TestFeature feature = featureWith("sign_editor", signs);
 
@@ -81,7 +82,7 @@ class PreferenceSearchTest {
 
     @Test
     void settingsStaySearchableWhenTheFeatureIsDisabledAndLeaveWithItsScope() {
-        Preference<Boolean> viewer = toggle("sign_editor.view_gui", VIEWER_LABEL, "");
+        Preference<Boolean> viewer = toggle("sign_editor.view_gui", VIEWER_LABEL);
         FeaturePreferences signs = new FeaturePreferences(viewer);
         TestFeature feature = featureWith("sign_editor", signs);
         PreferenceSearch search = new PreferenceSearch("visualizador", null);
@@ -94,8 +95,8 @@ class PreferenceSearchTest {
         assertTrue(search.find(feature).isEmpty());
     }
 
-    private static Preference<Boolean> toggle(String key, String labelKey, String descriptionKey) {
-        return new Preference<>(key, labelKey, descriptionKey, PreferenceType.TOGGLE, true, new InMemoryConfig());
+    private static Preference<Boolean> toggle(String key, String labelKey) {
+        return new Preference<>(key, labelKey, PreferenceType.TOGGLE, true, new InMemoryConfig());
     }
 
     private static TestFeature featureWith(String id, FeaturePreferences group) {

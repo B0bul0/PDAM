@@ -35,19 +35,18 @@ public final class HitBoxesFeature extends AbstractFeature {
       PreferenceType.COLOR, DEFAULT_COLOR);
 
     // Whether to only render the hitbox of the entity the player is currently looking at, or all entities.
-    public static final Preference<Boolean> ONLY_TARGET = Preference.of(FEATURE_ID + ".only_target", PREFERENCE_KEY_PREFIX + "only_target",
-      PREFERENCE_KEY_PREFIX + "only_target.description", PreferenceType.TOGGLE, false);
+    public static final Preference<Boolean> ONLY_TARGET = Preference.of(FEATURE_ID + ".only_target", PREFERENCE_KEY_PREFIX + "only_target", PreferenceType.TOGGLE, false);
 
     // Show the hitbox of invisible entities.
     public static final Preference<Boolean> SHOW_INVISIBLE = Preference.of(FEATURE_ID + ".show_invisible",
-      PREFERENCE_KEY_PREFIX + "show_invisible", PREFERENCE_KEY_PREFIX + "show_invisible.description", PreferenceType.TOGGLE, false);
+      PREFERENCE_KEY_PREFIX + "show_invisible", PreferenceType.TOGGLE, false);
 
     // Show the expanded hitbox (bounding box + attack bounding box) for living entities.
     public static final Preference<Boolean> SHOW_EXPANDED = Preference.of(FEATURE_ID + ".show_expanded",
-      PREFERENCE_KEY_PREFIX + "show_expanded", PREFERENCE_KEY_PREFIX + "show_expanded.description", PreferenceType.TOGGLE, true);
+      PREFERENCE_KEY_PREFIX + "show_expanded", PreferenceType.TOGGLE, true);
 
     public static final Preference<Boolean> ENABLE_ENTITY_TYPES = Preference.of(FEATURE_ID + ".entities.enabled",
-      PREFERENCE_KEY_PREFIX + "enable_entity_types", PREFERENCE_KEY_PREFIX + "enable_entity_types.description", PreferenceType.TOGGLE, false);
+      PREFERENCE_KEY_PREFIX + "enable_entity_types", PreferenceType.TOGGLE, false);
     private static final Map<String, EntityConfig> ENTITIES = new HashMap<>();
 
     public static EntityConfig getByEntity(String entityType) {

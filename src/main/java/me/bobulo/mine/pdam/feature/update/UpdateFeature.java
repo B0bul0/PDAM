@@ -27,7 +27,7 @@ public final class UpdateFeature extends AbstractFeature {
 
     // Disable chat update warning
     public static final Preference<Boolean> CHAT_WARNING = Preference.of(FEATURE_ID + ".chat_warning",
-      PREFERENCE_KEY_PREFIX + "chat_warning", PREFERENCE_KEY_PREFIX + "chat_warning.description", PreferenceType.TOGGLE, true);
+      PREFERENCE_KEY_PREFIX + "chat_warning", PreferenceType.TOGGLE, true);
 
     private UpdateChecker updateChecker;
 
