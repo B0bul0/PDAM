@@ -81,14 +81,11 @@ public final class FeatureConfigWindow extends AbstractRenderItemWindow {
                 return;
             }
 
-            if (selectable(translateToLocal("pdam.gui.feature_config.all_features") + "##AllFeatures", selectedFeatureId == null)) {
-                selectedFeatureId = null;
-            }
-            separator();
             for (FeatureMatch match : matches) {
                 Feature feature = match.getFeature();
-                if (selectable(feature.getName() + "##" + feature.getId(), isSelected(feature))) {
-                    selectedFeatureId = feature.getId();
+                boolean selected = isSelected(feature);
+                if (selectable(feature.getName() + "##" + feature.getId(), selected)) {
+                    selectedFeatureId = selected ? null : feature.getId();
                 }
             }
         } finally {
