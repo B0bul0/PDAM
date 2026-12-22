@@ -11,6 +11,8 @@ import org.jetbrains.annotations.NotNull;
  */
 public final class EnabledFeatureBehavior extends AbstractFeatureBehavior {
 
+    public static final String LABEL_KEY = "pdam.gui.feature_config.enabled";
+
     private final boolean defaultEnabled;
     private ConfigProperty<Boolean> enabledConfig;
 

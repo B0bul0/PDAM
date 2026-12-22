@@ -13,7 +13,9 @@ import me.bobulo.mine.pdam.imgui.window.AbstractRenderItemWindow;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static imgui.ImGui.*;
 import static me.bobulo.mine.pdam.imgui.util.ImGuiHelper.keepInScreen;
@@ -26,8 +28,10 @@ public final class FeatureConfigWindow extends AbstractRenderItemWindow {
 
     private final ImGuiNotificationDrawer notificationDrawer = new ImGuiNotificationDrawer();
     private final ImString searchInput = new ImString(192);
+    private final Set<String> initializedSearchHeaders = new HashSet<>();
     private final FeaturePreferencesImGui preferenceEditor = new FeaturePreferencesImGui();
     private final FeatureService featureService;
+    private String currentQuery = "";
     private String selectedFeatureId;
 
     public FeatureConfigWindow(FeatureService featureService) {
@@ -54,7 +58,12 @@ public final class FeatureConfigWindow extends AbstractRenderItemWindow {
     private void renderContent() {
         drawSearchBar();
 
-        PreferenceSearch search = new PreferenceSearch(searchInput.get(), null);
+        String query = searchInput.get();
+        if (!query.equals(currentQuery)) {
+            currentQuery = query;
+            initializedSearchHeaders.clear();
+        }
+        PreferenceSearch search = new PreferenceSearch(query, null);
         List<FeatureMatch> matches = search.findFeatures(featureService.getSortedFeatures());
         if (selectedFeatureId != null && matches.stream().noneMatch(match -> isSelected(match.getFeature()))) {
             selectedFeatureId = null;
@@ -158,17 +167,13 @@ public final class FeatureConfigWindow extends AbstractRenderItemWindow {
         Feature feature = match.getFeature();
         pushID(feature.getId());
         try {
-            if (selectedFeatureId == null) {
-                if (searching) {
-                    setNextItemOpen(true, ImGuiCond.Always);
-                }
-                if (!collapsingHeader(feature.getName(), ImGuiTreeNodeFlags.None)) {
-                    return;
-                }
+            if (selectedFeatureId == null && !drawFeatureHeader(feature, searching)) {
+                return;
             }
 
-            if (!searching && !feature.getDescription().isEmpty()) {
-                textWrapped(feature.getDescription());
+            String description = feature.getDescription();
+            if (!description.isEmpty()) {
+                textWrapped(description);
             }
             drawFeatureToggle(feature);
             preferenceEditor.draw(match.getGroups(), searching);
@@ -180,9 +185,17 @@ public final class FeatureConfigWindow extends AbstractRenderItemWindow {
         }
     }
 
+    private boolean drawFeatureHeader(Feature feature, boolean searching) {
+        if (searching && initializedSearchHeaders.add(feature.getId())) {
+            setNextItemOpen(true, ImGuiCond.Always);
+        }
+        String label = feature.getName() + (searching ? "###SearchFeature" : "");
+        return collapsingHeader(label, ImGuiTreeNodeFlags.None);
+    }
+
     private void drawFeatureToggle(Feature feature) {
         if (feature.hasBehavior(EnabledFeatureBehavior.class)
-          && checkbox("Enabled", feature.isEnabled())) {
+          && checkbox(translateToLocal(EnabledFeatureBehavior.LABEL_KEY) + "###Enabled", feature.isEnabled())) {
             try {
                 feature.toggleEnabled();
             } catch (RuntimeException exception) {

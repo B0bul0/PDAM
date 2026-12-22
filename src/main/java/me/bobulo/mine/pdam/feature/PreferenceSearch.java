@@ -4,22 +4,29 @@ import lombok.Getter;
 import me.bobulo.mine.pdam.config.preference.Preference;
 import me.bobulo.mine.pdam.feature.behavior.FeaturePreferences;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
+
+import static me.bobulo.mine.pdam.util.LocaleUtils.translateToLocal;
 
 /**
  * Finds the registered preferences that match a query and the selected feature.
  */
 public final class PreferenceSearch {
+
+    private static final Pattern DIACRITICS = Pattern.compile("\\p{M}+");
+
     private final String[] terms;
     private final String featureId;
 
     public PreferenceSearch(String query, String featureId) {
-        String normalized = query.trim().toLowerCase(Locale.ROOT);
+        String normalized = normalize(query.trim());
         this.terms = normalized.isEmpty() ? new String[0] : normalized.split("\\s+");
         this.featureId = featureId;
     }
@@ -32,19 +39,21 @@ public final class PreferenceSearch {
         return featureId == null || featureId.equals(feature.getId());
     }
 
-    public boolean matchesFeature(Feature feature) {
-        return includes(feature) && matches(featureText(feature));
-    }
-
     /**
      * Returns features matched by their metadata or by a registered preference, in the supplied order.
      */
     public List<FeatureMatch> findFeatures(List<Feature> features) {
         List<FeatureMatch> matches = new ArrayList<>();
         for (Feature feature : features) {
-            Map<FeaturePreferences, List<Preference<?>>> groups = find(feature);
-            if (!groups.isEmpty() || matchesFeature(feature)) {
-                matches.add(new FeatureMatch(feature, groups));
+            if (!includes(feature)) {
+                continue;
+            }
+
+            List<FeaturePreferences> groups = feature.getBehaviors(FeaturePreferences.class);
+            String text = hasTerms() ? featureText(feature) : "";
+            Map<FeaturePreferences, List<Preference<?>>> preferences = findPreferences(groups, text);
+            if (!preferences.isEmpty() || matches(text)) {
+                matches.add(new FeatureMatch(feature, preferences));
             }
         }
         return matches;
@@ -55,9 +64,14 @@ public final class PreferenceSearch {
             return Collections.emptyMap();
         }
 
+        List<FeaturePreferences> groups = feature.getBehaviors(FeaturePreferences.class);
+        return findPreferences(groups, hasTerms() ? featureText(feature) : "");
+    }
+
+    private Map<FeaturePreferences, List<Preference<?>>> findPreferences(List<FeaturePreferences> groups, String featureText) {
         Map<FeaturePreferences, List<Preference<?>>> matches = new LinkedHashMap<>();
-        for (FeaturePreferences group : feature.getBehaviors(FeaturePreferences.class)) {
-            List<Preference<?>> preferences = hasTerms() ? matchingPreferences(feature, group) : group.getPreferences();
+        for (FeaturePreferences group : groups) {
+            List<Preference<?>> preferences = hasTerms() ? matchingPreferences(group, featureText) : group.getPreferences();
             if (!preferences.isEmpty()) {
                 matches.put(group, preferences);
             }
@@ -65,11 +79,11 @@ public final class PreferenceSearch {
         return matches;
     }
 
-    private List<Preference<?>> matchingPreferences(Feature feature, FeaturePreferences group) {
+    private List<Preference<?>> matchingPreferences(FeaturePreferences group, String featureText) {
         List<Preference<?>> matches = new ArrayList<>();
-        String groupText = featureText(feature) + " " + group.getName();
+        String groupText = featureText + " " + group.getName();
         for (Preference<?> preference : group.getPreferences()) {
-            if (matches(groupText + " " + preference.getKey() + " " + preference.getLabel() + " " + preference.getDescription())) {
+            if (matches(groupText + " " + preferenceText(preference))) {
                 matches.add(preference);
             }
         }
@@ -77,7 +91,7 @@ public final class PreferenceSearch {
     }
 
     private boolean matches(String text) {
-        String normalized = text.toLowerCase(Locale.ROOT);
+        String normalized = normalize(text);
         for (String term : terms) {
             if (!normalized.contains(term)) {
                 return false;
@@ -86,8 +100,22 @@ public final class PreferenceSearch {
         return true;
     }
 
+    private static String normalize(String text) {
+        return DIACRITICS.matcher(Normalizer.normalize(text, Normalizer.Form.NFD)).replaceAll("").toLowerCase(Locale.ROOT);
+    }
+
+    private static String preferenceText(Preference<?> preference) {
+        StringBuilder text = new StringBuilder(preference.getKey()).append(' ')
+          .append(preference.getLabel()).append(' ').append(preference.getDescription());
+        for (String labelKey : preference.getType().getOptions().values()) {
+            text.append(' ').append(translateToLocal(labelKey));
+        }
+        return text.toString();
+    }
+
     private static String featureText(Feature feature) {
-        return feature.getId() + " " + feature.getId().replace('_', ' ') + " " + feature.getName() + " " + feature.getDescription();
+        return feature.getId() + " " + feature.getId().replace('_', ' ') + " "
+          + feature.getName() + " " + feature.getDescription();
     }
 
     @Getter

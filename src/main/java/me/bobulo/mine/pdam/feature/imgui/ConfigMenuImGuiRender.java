@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 import static imgui.ImGui.*;
+import static me.bobulo.mine.pdam.util.LocaleUtils.translateToLocal;
 
 /**
  * Renders a configuration menu for a feature using ImGui.
@@ -60,7 +61,7 @@ public final class ConfigMenuImGuiRender extends AbstractFeatureBehavior impleme
     }
 
     private void drawToggle(Feature feature) {
-        if (checkbox("Enabled", feature.isEnabled())) {
+        if (checkbox(translateToLocal(EnabledFeatureBehavior.LABEL_KEY) + "###Enabled", feature.isEnabled())) {
             try {
                 feature.toggleEnabled();
             } catch (RuntimeException exception) {

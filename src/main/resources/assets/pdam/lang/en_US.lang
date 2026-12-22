@@ -6,6 +6,8 @@ pdam.general.no_results=No results.
 
 # Feature settings
 pdam.gui.feature_config.reset_preferences=Reset Preferences
+pdam.gui.feature_config.reset_color=Reset Color
+pdam.gui.feature_config.enabled=Enabled
 pdam.gui.feature_config.reset_failed=Could not reset preferences.
 
 # Features

@@ -4,6 +4,7 @@ import me.bobulo.mine.pdam.config.InMemoryConfig;
 import me.bobulo.mine.pdam.config.preference.Preference;
 import me.bobulo.mine.pdam.config.preference.PreferenceType;
 import me.bobulo.mine.pdam.feature.behavior.FeaturePreferences;
+import me.bobulo.mine.pdam.feature.world.WorldTimeConfigImGuiRender;
 import me.bobulo.mine.pdam.util.EventUtils;
 import me.bobulo.mine.pdam.util.ThreadUtils;
 import net.minecraft.client.resources.I18n;
@@ -85,6 +86,42 @@ class PreferenceSearchTest {
         assertSame(matchesName, matches.get(0).getFeature());
         assertSame(matchesPreference, matches.get(1).getFeature());
         assertEquals(Map.of(signs, List.of(viewer)), matches.get(1).getGroups());
+    }
+
+    @Test
+    void findsTranslatedChoiceOptionsWithoutRequiringAccents() {
+        String optionLabel = "pdam.feature.inventory_slot_inspector.preferences.foreground";
+        translations.when(() -> I18n.format(optionLabel)).thenReturn("Sobreposição em primeiro plano");
+        Preference<Integer> priority = new Preference<>("inventory_slot_inspector.overlay_priority",
+          "overlay_priority", PreferenceType.indexedChoice("background", optionLabel), 0, new InMemoryConfig());
+        FeaturePreferences group = new FeaturePreferences(priority);
+        TestFeature feature = featureWith("inventory_slot_inspector", group);
+
+        assertEquals(Map.of(group, List.of(priority)), new PreferenceSearch("SOBREPOSICAO primeiro", null).find(feature));
+    }
+
+    @Test
+    void usesCatalogMetadataInsteadOfResetButtonLabels() {
+        translations.when(() -> I18n.format("pdam.gui.feature_config.reset_color")).thenReturn("Redefinir cor");
+        translations.when(() -> I18n.format("pdam.gui.feature_config.reset_preferences")).thenReturn("Redefinir preferências");
+        Preference<Integer> color = new Preference<>("hitboxes.color", "line_color",
+          PreferenceType.COLOR, 0, new InMemoryConfig());
+        FeaturePreferences group = new FeaturePreferences(color);
+        TestFeature feature = featureWith("hitboxes", group);
+
+        assertEquals(Map.of(group, List.of(color)), new PreferenceSearch("line_color", null).find(feature));
+        assertTrue(new PreferenceSearch("redefinir cor", null).findFeatures(List.of(feature)).isEmpty());
+        assertTrue(new PreferenceSearch("redefinir preferências", null).findFeatures(List.of(feature)).isEmpty());
+    }
+
+    @Test
+    void leavesCustomPanelActionsOutsidePreferenceSearch() {
+        WorldTimeConfigImGuiRender panel = new WorldTimeConfigImGuiRender();
+        TestFeature worldTime = TestFeature.initialized("world_time", scope -> scope.registerBehavior(panel), scope -> {});
+        List<PreferenceSearch.FeatureMatch> matches = new PreferenceSearch("midnight", null)
+          .findFeatures(List.of(worldTime));
+
+        assertTrue(matches.isEmpty());
     }
 
     @Test

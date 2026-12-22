@@ -61,7 +61,7 @@ final class PreferenceImGui implements PreferenceType.Visitor {
         }
         tooltip(preference.getDescription());
         sameLine();
-        if (button("Reset Color")) {
+        if (button(translateToLocal("pdam.gui.feature_config.reset_color") + "###ResetColor")) {
             preference.set(null);
         }
     }
@@ -97,7 +97,8 @@ final class PreferenceImGui implements PreferenceType.Visitor {
     }
 
     @Override
-    public <T> void choice(Preference<T> preference, Map<T, String> choices) {
+    public <T> void choice(Preference<T> preference, PreferenceType.Choice<T> choiceType) {
+        Map<T, String> choices = choiceType.getOptions();
         T value = preference.get();
         String labelKey = choices.get(value);
         String preview = labelKey == null ? String.valueOf(value) : translateToLocal(labelKey);
