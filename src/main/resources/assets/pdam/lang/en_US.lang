@@ -1,6 +1,9 @@
 # Geral
 pdam.general.copy_to_clipboard=Copy to Clipboard
 pdam.general.copied_to_clipboard=Copied to Clipboard!
+pdam.general.search=Search...
+pdam.general.no_results=No results.
+pdam.gui.feature_config.all_features=All Features
 
 # Features
 pdam.feature.nbt_tooltip.name=Show NBTTag in Tooltip

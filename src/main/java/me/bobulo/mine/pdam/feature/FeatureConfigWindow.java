@@ -4,9 +4,8 @@ import imgui.flag.ImGuiCond;
 import imgui.flag.ImGuiTreeNodeFlags;
 import imgui.flag.ImGuiWindowFlags;
 import imgui.type.ImString;
-import me.bobulo.mine.pdam.config.preference.Preference;
+import me.bobulo.mine.pdam.feature.PreferenceSearch.FeatureMatch;
 import me.bobulo.mine.pdam.feature.behavior.EnabledFeatureBehavior;
-import me.bobulo.mine.pdam.feature.behavior.FeaturePreferences;
 import me.bobulo.mine.pdam.feature.imgui.FeatureConfigImGuiRender;
 import me.bobulo.mine.pdam.feature.imgui.FeaturePreferencesImGui;
 import me.bobulo.mine.pdam.imgui.util.ImGuiNotificationDrawer;
@@ -15,20 +14,18 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.util.List;
-import java.util.Map;
 
 import static imgui.ImGui.*;
 import static me.bobulo.mine.pdam.imgui.util.ImGuiHelper.keepInScreen;
+import static me.bobulo.mine.pdam.util.LocaleUtils.translateToLocal;
 
 public final class FeatureConfigWindow extends AbstractRenderItemWindow {
 
     private static final Logger log = LogManager.getLogger(FeatureConfigWindow.class);
-    private static final String ALL_FEATURES = "All Features";
     private static final float SIDEBAR_WIDTH = 180;
 
     private final ImGuiNotificationDrawer notificationDrawer = new ImGuiNotificationDrawer();
-    private final ImString featureSearchInput = new ImString(192);
-    private final ImString preferenceSearchInput = new ImString(192);
+    private final ImString searchInput = new ImString(192);
     private final FeaturePreferencesImGui preferenceEditor = new FeaturePreferencesImGui();
     private final FeatureService featureService;
     private String selectedFeatureId;
@@ -55,48 +52,43 @@ public final class FeatureConfigWindow extends AbstractRenderItemWindow {
     }
 
     private void renderContent() {
-        List<Feature> features = featureService.getSortedFeatures();
-        if (selectedFeatureId != null && featureService.getFeature(selectedFeatureId) == null) {
+        drawSearchBar();
+
+        PreferenceSearch search = new PreferenceSearch(searchInput.get(), null);
+        List<FeatureMatch> matches = search.findFeatures(featureService.getSortedFeatures());
+        if (selectedFeatureId != null && matches.stream().noneMatch(match -> isSelected(match.getFeature()))) {
             selectedFeatureId = null;
         }
 
-        drawSidebar(features);
+        drawSidebar(matches);
         sameLine();
-        drawSettings(features);
+        drawSettings(matches, search.hasTerms());
     }
 
-    private void drawSidebar(List<Feature> features) {
+    private void drawSearchBar() {
+        setNextItemWidth(-1);
+        inputTextWithHint("##SettingsSearch", translateToLocal("pdam.general.search"), searchInput);
+        spacing();
+        separator();
+        spacing();
+    }
+
+    private void drawSidebar(List<FeatureMatch> matches) {
         float width = Math.min(SIDEBAR_WIDTH, getContentRegionAvailX() / 3);
-        boolean visible = beginChild("FeatureSidebar", width, 0, false);
+        boolean visible = beginChild("FeaturesList", width, 0, false, ImGuiWindowFlags.HorizontalScrollbar);
         try {
             if (!visible) {
                 return;
             }
 
-            setNextItemWidth(-1);
-            inputTextWithHint("##FeatureSearch", "Search features", featureSearchInput);
-            if (selectable(ALL_FEATURES, selectedFeatureId == null)) {
+            if (selectable(translateToLocal("pdam.gui.feature_config.all_features") + "##AllFeatures", selectedFeatureId == null)) {
                 selectedFeatureId = null;
             }
             separator();
-            drawFeatureList(features);
-        } finally {
-            endChild();
-        }
-    }
-
-    private void drawFeatureList(List<Feature> features) {
-        PreferenceSearch search = new PreferenceSearch(featureSearchInput.get(), null);
-        boolean visible = beginChild("FeaturesList", 0, 0, false, ImGuiWindowFlags.HorizontalScrollbar);
-        try {
-            if (!visible) {
-                return;
-            }
-
-            for (Feature feature : features) {
-                String id = feature.getId();
-                if (search.matchesFeature(feature) && selectable(feature.getName() + "##" + id, id.equals(selectedFeatureId))) {
-                    selectedFeatureId = id;
+            for (FeatureMatch match : matches) {
+                Feature feature = match.getFeature();
+                if (selectable(feature.getName() + "##" + feature.getId(), isSelected(feature))) {
+                    selectedFeatureId = feature.getId();
                 }
             }
         } finally {
@@ -104,55 +96,35 @@ public final class FeatureConfigWindow extends AbstractRenderItemWindow {
         }
     }
 
-    private void drawSettings(List<Feature> features) {
-        boolean visible = beginChild("FeatureSettings", 0, 0, true);
-        try {
-            if (!visible) {
-                return;
-            }
-
-            setNextItemWidth(-1);
-            inputTextWithHint("##PreferenceSearch", "Search preferences", preferenceSearchInput);
-            separator();
-            drawScrollableResults(features);
-        } finally {
-            endChild();
-        }
+    private boolean isSelected(Feature feature) {
+        return feature.getId().equals(selectedFeatureId);
     }
 
-    private void drawScrollableResults(List<Feature> features) {
-        PreferenceSearch search = new PreferenceSearch(preferenceSearchInput.get(), selectedFeatureId);
-        boolean visible = beginChild("PreferenceResults", 0, 0, false, ImGuiWindowFlags.HorizontalScrollbar);
+    private void drawSettings(List<FeatureMatch> matches, boolean searching) {
+        boolean visible = beginChild("FeatureSettings", 0, 0, true, ImGuiWindowFlags.HorizontalScrollbar);
         try {
             if (visible) {
-                drawResults(features, search);
+                drawResults(matches, searching);
             }
         } finally {
             endChild();
         }
     }
 
-    private void drawResults(List<Feature> features, PreferenceSearch search) {
-        boolean found = false;
-        for (Feature feature : features) {
-            if (!search.includes(feature)) {
-                continue;
-            }
-
-            Map<FeaturePreferences, List<Preference<?>>> groups = search.find(feature);
-            if (groups.isEmpty() && !search.matchesFeature(feature)) {
-                continue;
-            }
-
-            found = true;
-            drawFeature(feature, groups, search.hasTerms());
+    private void drawResults(List<FeatureMatch> matches, boolean searching) {
+        if (matches.isEmpty()) {
+            textDisabled(translateToLocal("pdam.general.no_results"));
+            return;
         }
-        if (!found) {
-            textDisabled("No matching preferences.");
+        for (FeatureMatch match : matches) {
+            if (selectedFeatureId == null || isSelected(match.getFeature())) {
+                drawFeature(match, searching);
+            }
         }
     }
 
-    private void drawFeature(Feature feature, Map<FeaturePreferences, List<Preference<?>>> groups, boolean searching) {
+    private void drawFeature(FeatureMatch match, boolean searching) {
+        Feature feature = match.getFeature();
         pushID(feature.getId());
         try {
             if (selectedFeatureId == null) {
@@ -168,7 +140,7 @@ public final class FeatureConfigWindow extends AbstractRenderItemWindow {
                 textWrapped(feature.getDescription());
             }
             drawFeatureToggle(feature);
-            preferenceEditor.draw(groups, searching);
+            preferenceEditor.draw(match.getGroups(), searching);
             if (!searching) {
                 drawFeaturePanels(feature);
             }

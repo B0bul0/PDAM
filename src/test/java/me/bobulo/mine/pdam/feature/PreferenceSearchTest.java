@@ -68,6 +68,26 @@ class PreferenceSearchTest {
     }
 
     @Test
+    void sharedSearchFindsFeaturesByTheirNameOrByAnIndividualPreference() {
+        translations.when(() -> I18n.format("pdam.feature.entity_viewer.name", "entity_viewer"))
+          .thenReturn("Visualizador de entidades");
+        Preference<Boolean> viewer = toggle("sign_editor.view_gui", VIEWER_LABEL);
+        Preference<Boolean> editor = toggle("sign_editor.override_gui", EDITOR_LABEL);
+        FeaturePreferences signs = new FeaturePreferences(viewer, editor);
+        TestFeature matchesName = featureWith("entity_viewer", new FeaturePreferences());
+        TestFeature matchesPreference = featureWith("sign_editor", signs);
+        TestFeature unrelated = featureWith("other", new FeaturePreferences());
+
+        List<PreferenceSearch.FeatureMatch> matches = new PreferenceSearch("visualizador", null)
+          .findFeatures(List.of(matchesName, matchesPreference, unrelated));
+
+        assertEquals(2, matches.size());
+        assertSame(matchesName, matches.get(0).getFeature());
+        assertSame(matchesPreference, matches.get(1).getFeature());
+        assertEquals(Map.of(signs, List.of(viewer)), matches.get(1).getGroups());
+    }
+
+    @Test
     void ca04FilteredWindowAndUnfilteredMenuShareTheSamePreference() {
         Preference<Boolean> viewer = toggle("sign_editor.view_gui", VIEWER_LABEL);
         FeaturePreferences signs = new FeaturePreferences(viewer);

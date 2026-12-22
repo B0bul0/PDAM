@@ -1,5 +1,6 @@
 package me.bobulo.mine.pdam.feature;
 
+import lombok.Getter;
 import me.bobulo.mine.pdam.config.preference.Preference;
 import me.bobulo.mine.pdam.feature.behavior.FeaturePreferences;
 
@@ -33,6 +34,20 @@ public final class PreferenceSearch {
 
     public boolean matchesFeature(Feature feature) {
         return includes(feature) && matches(featureText(feature));
+    }
+
+    /**
+     * Returns features matched by their metadata or by a registered preference, in the supplied order.
+     */
+    public List<FeatureMatch> findFeatures(List<Feature> features) {
+        List<FeatureMatch> matches = new ArrayList<>();
+        for (Feature feature : features) {
+            Map<FeaturePreferences, List<Preference<?>>> groups = find(feature);
+            if (!groups.isEmpty() || matchesFeature(feature)) {
+                matches.add(new FeatureMatch(feature, groups));
+            }
+        }
+        return matches;
     }
 
     public Map<FeaturePreferences, List<Preference<?>>> find(Feature feature) {
@@ -73,5 +88,16 @@ public final class PreferenceSearch {
 
     private static String featureText(Feature feature) {
         return feature.getId() + " " + feature.getId().replace('_', ' ') + " " + feature.getName() + " " + feature.getDescription();
+    }
+
+    @Getter
+    public static final class FeatureMatch {
+        private final Feature feature;
+        private final Map<FeaturePreferences, List<Preference<?>>> groups;
+
+        private FeatureMatch(Feature feature, Map<FeaturePreferences, List<Preference<?>>> groups) {
+            this.feature = feature;
+            this.groups = groups;
+        }
     }
 }
