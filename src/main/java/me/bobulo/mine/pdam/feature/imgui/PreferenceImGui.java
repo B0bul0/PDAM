@@ -37,25 +37,10 @@ final class PreferenceImGui implements PreferenceType.Visitor {
     private <T> void drawControls(Preference<T> preference) {
         beginDisabled(!preference.isEditable());
         try {
-            drawDefaultMode(preference);
-            sameLine();
-            beginDisabled(preference.usesDefault());
-            try {
-                preference.getType().accept(this, preference);
-            } finally {
-                endDisabled();
-            }
+            preference.getType().accept(this, preference);
         } finally {
             endDisabled();
         }
-    }
-
-    private void drawDefaultMode(Preference<?> preference) {
-        boolean usesDefault = preference.usesDefault();
-        if (checkbox("Use Default", usesDefault)) {
-            preference.useDefault(!usesDefault);
-        }
-        tooltip("Use the default for " + preference.getLabel() + " and keep your saved value.");
     }
 
     @Override

@@ -5,7 +5,12 @@ import me.bobulo.mine.pdam.PDAM;
 import me.bobulo.mine.pdam.config.Config;
 import me.bobulo.mine.pdam.config.ConfigProperty;
 import me.bobulo.mine.pdam.config.ConfigValue;
+import me.bobulo.mine.pdam.config.PersistentConfig;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -15,19 +20,20 @@ import java.util.function.Supplier;
 import static me.bobulo.mine.pdam.util.LocaleUtils.translateToLocal;
 
 /**
- * A typed preference whose effective value can fall back to its default without removing a saved value.
+ * A typed preference with a saved value and a default.
  */
 public final class Preference<T> implements ConfigValue<T> {
 
-    private static final String DEFAULT_MODE_PREFIX = "preference_defaults.";
+    private static final String LEGACY_DEFAULT_MODE_PREFIX = "preference_defaults.";
 
     @Getter private final String key;
     private final String labelKey;
     private final Function<String, String> translate;
     @Getter private final PreferenceType<T> type;
     private final T defaultValue;
+    private final Config config;
     private final ConfigValue<T> savedValue;
-    private final ConfigValue<Boolean> defaultMode;
+    private final String legacyDefaultModeKey;
     private final BooleanSupplier editable;
     private final Consumer<T> onChange;
 
@@ -48,20 +54,19 @@ public final class Preference<T> implements ConfigValue<T> {
     }
 
     private Preference(String key, String labelKey, Function<String, String> translate, PreferenceType<T> type, T defaultValue, Config config) {
-        this(key, labelKey, translate, type, defaultValue, ConfigProperty.of(key, defaultValue, config),
-          ConfigProperty.of(DEFAULT_MODE_PREFIX + key, false, config), () -> true, value -> {});
+        this(key, labelKey, translate, type, defaultValue, config, () -> true, value -> {});
     }
 
     private Preference(String key, String labelKey, Function<String, String> translate, PreferenceType<T> type, T defaultValue,
-                       ConfigValue<T> savedValue, ConfigValue<Boolean> defaultMode,
-                       BooleanSupplier editable, Consumer<T> onChange) {
+                       Config config, BooleanSupplier editable, Consumer<T> onChange) {
         this.key = key;
         this.labelKey = labelKey;
         this.translate = translate;
         this.type = type;
         this.defaultValue = defaultValue;
-        this.savedValue = savedValue;
-        this.defaultMode = defaultMode;
+        this.config = config;
+        this.savedValue = ConfigProperty.of(key, defaultValue, config);
+        this.legacyDefaultModeKey = LEGACY_DEFAULT_MODE_PREFIX + key;
         this.editable = editable;
         this.onChange = onChange;
     }
@@ -77,37 +82,55 @@ public final class Preference<T> implements ConfigValue<T> {
     }
 
     public Preference<T> editableWhen(BooleanSupplier condition) {
-        return new Preference<>(key, labelKey, translate, type, defaultValue, savedValue, defaultMode, condition, onChange);
+        return new Preference<>(key, labelKey, translate, type, defaultValue, config, condition, onChange);
     }
 
     public Preference<T> onEffectiveChange(Consumer<T> callback) {
-        return new Preference<>(key, labelKey, translate, type, defaultValue, savedValue, defaultMode, editable, callback);
+        return new Preference<>(key, labelKey, translate, type, defaultValue, config, editable, callback);
     }
 
     public boolean isEditable() {
         return editable.getAsBoolean();
     }
 
-    public boolean usesDefault() {
-        return defaultMode.get();
-    }
-
-    public void useDefault(boolean enabled) {
-        T previous = get();
-        defaultMode.set(enabled ? true : null);
-        notifyIfChanged(previous);
+    /**
+     * Clears saved values and persists all resets in one write per configuration.
+     */
+    public static void resetAll(List<Preference<?>> preferences) {
+        Map<Config, List<Runnable>> notifications = new LinkedHashMap<>();
+        for (Preference<?> preference : preferences) {
+            notifications.computeIfAbsent(preference.config, config -> new ArrayList<>()).add(preference.updateSavedValue(null));
+        }
+        notifications.forEach((config, callbacks) -> {
+            PersistentConfig.saveIfPersistent(config);
+            callbacks.forEach(Runnable::run);
+        });
     }
 
     @Override
     public T get() {
-        return usesDefault() ? defaultValue : savedValue.get();
+        return usesLegacyDefault() ? defaultValue : savedValue.get();
     }
 
     @Override
     public void set(T value) {
+        Runnable notify = updateSavedValue(value);
+        PersistentConfig.saveIfPersistent(config);
+        notify.run();
+    }
+
+    private boolean usesLegacyDefault() {
+        return Boolean.TRUE.equals(config.getValue(legacyDefaultModeKey, Boolean.class));
+    }
+
+    private Runnable updateSavedValue(T value) {
         T previous = get();
-        savedValue.set(value);
-        notifyIfChanged(previous);
+        config.setValue(key, value);
+        // Preserve the old mode until the player explicitly edits or resets the preference.
+        if (usesLegacyDefault()) {
+            config.setValue(legacyDefaultModeKey, null);
+        }
+        return () -> notifyIfChanged(previous);
     }
 
     private void notifyIfChanged(T previous) {

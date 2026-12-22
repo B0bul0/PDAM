@@ -4,6 +4,10 @@ pdam.general.copied_to_clipboard=Copied to Clipboard!
 pdam.general.search=Search...
 pdam.general.no_results=No results.
 
+# Feature settings
+pdam.gui.feature_config.reset_preferences=Reset Preferences
+pdam.gui.feature_config.reset_failed=Could not reset preferences.
+
 # Features
 pdam.feature.nbt_tooltip.name=Show NBTTag in Tooltip
 pdam.feature.nbt_tooltip.description=Displays an item's NBT data in its tooltip.

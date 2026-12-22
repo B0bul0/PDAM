@@ -92,12 +92,37 @@ class PreferenceSearchTest {
         Preference<Boolean> viewer = toggle("sign_editor.view_gui", VIEWER_LABEL);
         FeaturePreferences signs = new FeaturePreferences(viewer);
         TestFeature feature = featureWith("sign_editor", signs);
+        viewer.set(false);
 
-        new PreferenceSearch("", null).find(feature).get(signs).get(0).useDefault(true);
+        Preference.resetAll(new PreferenceSearch("", null).find(feature).get(signs));
 
         Preference<?> windowPreference = new PreferenceSearch("visualizador", "sign_editor").find(feature).get(signs).get(0);
         assertSame(viewer, windowPreference);
-        assertTrue(windowPreference.usesDefault());
+        assertEquals(true, windowPreference.get());
+    }
+
+    @Test
+    void ca02FeatureResetRestoresAllItsPreferenceGroups() {
+        InMemoryConfig config = new InMemoryConfig();
+        Preference<Boolean> viewer = new Preference<>("sign_editor.view_gui", VIEWER_LABEL, PreferenceType.TOGGLE, true, config);
+        Preference<Boolean> editor = new Preference<>("sign_editor.override_gui", EDITOR_LABEL, PreferenceType.TOGGLE, true, config);
+        Preference<Boolean> other = new Preference<>("other.enabled", VIEWER_LABEL, PreferenceType.TOGGLE, true, config);
+        FeaturePreferences viewing = new FeaturePreferences(viewer);
+        TestFeature feature = TestFeature.initialized("sign_editor", scope -> {
+            scope.registerBehavior(viewing);
+            scope.registerBehavior(new FeaturePreferences(editor));
+        }, scope -> {});
+        viewer.set(false);
+        editor.set(false);
+        other.set(false);
+        config.setValue("sign_editor.enabled", true);
+
+        FeaturePreferences.resetFor(feature);
+
+        assertTrue(viewer.get());
+        assertTrue(editor.get());
+        assertFalse(other.get());
+        assertTrue(config.getBoolean("sign_editor.enabled"));
     }
 
     @Test

@@ -40,3 +40,4 @@ bin/
 
 ### Run Client ###
 run/
+/logs/

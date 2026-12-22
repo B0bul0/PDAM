@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class PreferenceTest {
 
     private static final String KEY = "sign_editor.view_gui";
+    private static final String LEGACY_DEFAULT_MODE = "preference_defaults." + KEY;
 
     @Test
     void ca03ReadsTheOriginalKeyWithoutAPreferenceMigration() {
@@ -25,40 +26,52 @@ class PreferenceTest {
         Preference<Boolean> preference = signViewer(config);
 
         assertFalse(preference.get());
-        assertFalse(preference.usesDefault());
     }
 
     @Test
-    void ca02RestoresTheSavedPreferenceAfterUsingTheDefaultAcrossRestarts(@TempDir Path directory) {
+    void ca02KeepsTheDefaultAfterResetAcrossRestarts(@TempDir Path directory) {
         Path file = directory.resolve("settings.json");
-        Preference<Boolean> firstSession = signViewer(load(file));
-        firstSession.set(false);
-        firstSession.useDefault(true);
+        GsonFileConfig config = load(file);
+        Preference<Boolean> preference = signViewer(config);
+        preference.set(false);
+        config.setValue(LEGACY_DEFAULT_MODE, true);
 
-        Preference<Boolean> secondSession = signViewer(load(file));
-        assertTrue(secondSession.usesDefault());
-        assertTrue(secondSession.get());
-        secondSession.useDefault(false);
+        Preference.resetAll(List.of(preference));
 
-        Preference<Boolean> thirdSession = signViewer(load(file));
-        assertFalse(thirdSession.usesDefault());
-        assertFalse(thirdSession.get());
+        GsonFileConfig reopened = load(file);
+        assertTrue(signViewer(reopened).get());
+        assertNull(reopened.getValue(KEY, Boolean.class));
+        assertNull(reopened.getValue(LEGACY_DEFAULT_MODE, Boolean.class));
     }
 
     @Test
-    void selectingDefaultOnlyChangesTheTargetPreference() {
+    void editingAnExistingDefaultModeAppliesTheNewValue() {
         Config config = new InMemoryConfig();
+        config.setValue(KEY, false);
+        config.setValue(LEGACY_DEFAULT_MODE, true);
+        Preference<Boolean> preference = signViewer(config);
+        assertTrue(preference.get());
+
+        preference.set(false);
+
+        assertFalse(preference.get());
+        assertNull(config.getValue(LEGACY_DEFAULT_MODE, Boolean.class));
+    }
+
+    @Test
+    void resettingMultiplePreferencesSavesTheConfigurationOnce(@TempDir Path directory) {
+        RecordingFileConfig config = new RecordingFileConfig(directory.resolve("settings.json"));
         Preference<Boolean> viewer = signViewer(config);
         Preference<Integer> radius = new Preference<>("chunk_viewer.surrounding.radius",
           featurePreferencesPrefix("chunk_viewer") + "surrounding_radius", PreferenceType.integer(0), 1, config);
-        viewer.set(false);
-        radius.set(4);
+        config.setValue(viewer.getKey(), false);
+        config.setValue(radius.getKey(), 4);
 
-        radius.useDefault(true);
+        Preference.resetAll(List.of(viewer, radius));
 
+        assertTrue(viewer.get());
         assertEquals(1, radius.get());
-        assertFalse(viewer.get());
-        assertEquals(4, config.getInt(radius.getKey()));
+        assertEquals(1, config.saves);
     }
 
     @Test
@@ -67,11 +80,10 @@ class PreferenceTest {
         Preference<Boolean> preference = signViewer(new InMemoryConfig()).onEffectiveChange(changes::add);
         preference.set(false);
 
-        preference.useDefault(true);
-        preference.set(false);
-        preference.useDefault(false);
+        Preference.resetAll(List.of(preference));
+        Preference.resetAll(List.of(preference));
 
-        assertEquals(List.of(false, true, false), changes);
+        assertEquals(List.of(false, true), changes);
     }
 
     private static Preference<Boolean> signViewer(Config config) {
@@ -82,5 +94,20 @@ class PreferenceTest {
         GsonFileConfig config = new GsonFileConfig(file.toFile());
         config.loadConfig();
         return config;
+    }
+
+    private static final class RecordingFileConfig extends GsonFileConfig {
+        private int saves;
+
+        private RecordingFileConfig(Path file) {
+            super(file.toFile());
+            loadConfig();
+        }
+
+        @Override
+        public void saveConfig() {
+            saves++;
+            super.saveConfig();
+        }
     }
 }

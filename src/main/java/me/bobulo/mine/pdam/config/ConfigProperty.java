@@ -92,9 +92,7 @@ public final class ConfigProperty<V> implements ConfigValue<V> {
         V oldValue = get(); // can be null or default
         config.setValue(key, value);
 
-        if (config instanceof PersistentConfig) {
-            ((PersistentConfig) config).saveConfig();
-        }
+        PersistentConfig.saveIfPersistent(config);
 
         V newValue = get(); // get the new value after setting, which may be different due to type conversion or validation
         if (onChange != null && !Objects.equals(oldValue, newValue)) {

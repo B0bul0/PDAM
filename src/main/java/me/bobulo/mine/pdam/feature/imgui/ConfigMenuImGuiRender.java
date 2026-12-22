@@ -50,6 +50,9 @@ public final class ConfigMenuImGuiRender extends AbstractFeatureBehavior impleme
                 }
                 preferenceEditor.draw(groups, false);
                 drawPanels(feature, panels);
+                if (!groups.isEmpty()) {
+                    preferenceEditor.drawReset(feature);
+                }
             } finally {
                 endMenu();
             }

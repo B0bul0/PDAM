@@ -9,6 +9,15 @@ import me.bobulo.mine.pdam.config.exception.ConfigSaveException;
 public interface PersistentConfig extends Config {
 
     /**
+     * Saves a configuration if it has persistent storage.
+     */
+    static void saveIfPersistent(Config config) {
+        if (config instanceof PersistentConfig) {
+            ((PersistentConfig) config).saveConfig();
+        }
+    }
+
+    /**
      * Loads the configuration from persistent storage.
      * @throws ConfigLoadException if an error occurs during loading
      */

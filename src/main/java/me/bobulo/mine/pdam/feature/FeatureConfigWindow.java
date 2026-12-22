@@ -98,14 +98,48 @@ public final class FeatureConfigWindow extends AbstractRenderItemWindow {
     }
 
     private void drawSettings(List<FeatureMatch> matches, boolean searching) {
-        boolean visible = beginChild("FeatureSettings", 0, 0, true, ImGuiWindowFlags.HorizontalScrollbar);
+        FeatureMatch footerMatch = findFooterMatch(matches, searching);
+        int flags = footerMatch == null ? ImGuiWindowFlags.HorizontalScrollbar : ImGuiWindowFlags.NoScrollbar;
+        boolean visible = beginChild("FeatureSettings", 0, 0, true, flags);
         try {
-            if (visible) {
+            if (!visible) {
+                return;
+            }
+            if (footerMatch == null) {
                 drawResults(matches, searching);
+            } else {
+                drawSettingsWithFooter(footerMatch);
             }
         } finally {
             endChild();
         }
+    }
+
+    private FeatureMatch findFooterMatch(List<FeatureMatch> matches, boolean searching) {
+        if (searching || selectedFeatureId == null) {
+            return null;
+        }
+        for (FeatureMatch match : matches) {
+            if (isSelected(match.getFeature()) && !match.getGroups().isEmpty()) {
+                return match;
+            }
+        }
+        return null;
+    }
+
+    private void drawSettingsWithFooter(FeatureMatch match) {
+        Feature feature = match.getFeature();
+        float footerHeight = preferenceEditor.resetFooterHeight(feature);
+        boolean visible = beginChild("ScrollablePreferences##" + feature.getId(),
+          0, -footerHeight, false, ImGuiWindowFlags.HorizontalScrollbar);
+        try {
+            if (visible) {
+                drawFeature(match, false);
+            }
+        } finally {
+            endChild();
+        }
+        preferenceEditor.drawReset(feature);
     }
 
     private void drawResults(List<FeatureMatch> matches, boolean searching) {

@@ -13,18 +13,13 @@ public final class WorldTimeConfigImGuiRender extends AbstractFeatureBehavior im
         text("Current World Time: " + (Minecraft.getMinecraft().theWorld != null
           ? Minecraft.getMinecraft().theWorld.getWorldTime() : "N/A"));
 
-        beginDisabled(WorldTimeFeature.WORLD_TIME.usesDefault());
-        try {
-            drawPreset("Sunrise", 0);
-            sameLine();
-            drawPreset("Noon", 6000);
-            sameLine();
-            drawPreset("Sunset", 12000);
-            sameLine();
-            drawPreset("Midnight", 18000);
-        } finally {
-            endDisabled();
-        }
+        drawPreset("Sunrise", 0);
+        sameLine();
+        drawPreset("Noon", 6000);
+        sameLine();
+        drawPreset("Sunset", 12000);
+        sameLine();
+        drawPreset("Midnight", 18000);
     }
 
     private void drawPreset(String label, int time) {

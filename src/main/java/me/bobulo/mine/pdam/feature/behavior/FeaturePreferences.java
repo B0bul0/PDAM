@@ -2,6 +2,7 @@ package me.bobulo.mine.pdam.feature.behavior;
 
 import lombok.Getter;
 import me.bobulo.mine.pdam.config.preference.Preference;
+import me.bobulo.mine.pdam.feature.Feature;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,5 +35,16 @@ public final class FeaturePreferences extends AbstractFeatureBehavior {
 
     public String getName() {
         return nameKey.isEmpty() ? "" : translateToLocal(nameKey);
+    }
+
+    /**
+     * Restores every registered preference for a feature.
+     */
+    public static void resetFor(Feature feature) {
+        List<Preference<?>> preferences = new ArrayList<>();
+        for (FeaturePreferences group : feature.getBehaviors(FeaturePreferences.class)) {
+            preferences.addAll(group.getPreferences());
+        }
+        Preference.resetAll(preferences);
     }
 }

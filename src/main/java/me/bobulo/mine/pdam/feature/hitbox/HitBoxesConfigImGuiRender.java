@@ -26,12 +26,12 @@ public final class HitBoxesConfigImGuiRender extends AbstractFeatureBehavior imp
             if (button("Select All Entity Types")) {
                 setEntityTypes(true);
             }
-            tooltip("Enable hitboxes for entity types using personalized values.");
+            tooltip("Enable hitboxes for all entity types.");
             sameLine();
             if (button("Deselect All Entity Types")) {
                 setEntityTypes(false);
             }
-            tooltip("Disable hitboxes for entity types using personalized values.");
+            tooltip("Disable hitboxes for all entity types.");
         } finally {
             endDisabled();
         }
@@ -39,9 +39,7 @@ public final class HitBoxesConfigImGuiRender extends AbstractFeatureBehavior imp
 
     private void setEntityTypes(boolean enabled) {
         for (Preference<Boolean> preference : entityToggles) {
-            if (!preference.usesDefault()) {
-                preference.set(enabled);
-            }
+            preference.set(enabled);
         }
     }
 }
